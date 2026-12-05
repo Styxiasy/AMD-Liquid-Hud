@@ -44,9 +44,10 @@ number, and the panel draws a dash.
 
 Windows 10 or 11, 64-bit.
 
-1. Open the **Releases** page of this repository and download either
-   `amd-liquid-hud.exe` (portable, no installation) or the `-setup.exe`
-   installer.
+1. Download the latest build from the
+   [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
+   - `amd-liquid-hud.exe`, portable, no installation (6.5 MB)
+   - `AMD.Liquid.HUD_2.0.0_x64-setup.exe`, the installer (1.9 MB)
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, always-on-top, and
