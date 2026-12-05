@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>AMD Liquid HUD</title>
+
+<!--
+AMD LIQUID HUD
+==============
+
+This is the complete front-end interface for a Tauri desktop overlay.
+
+BROWSER MODE
+------------
+Opening this file directly runs safe demonstration data because browsers cannot
+read ADLX, GPU sensors, CPU sensors, fan speeds, or game FPS.
+
+TAURI MODE
+----------
+The interface automatically calls this Rust command every 500 ms:
+
+#[tauri::command]
+fn get_hardware_stats() -> HardwareStats
+
+Expected JSON object:
+
+{
+  "source": "ADLX",
+  "gpu_name": "AMD Radeon RX 7900 XTX",
+  "gpu_usage": 82.0,
+  "gpu_temperature": 68.0,
+  "gpu_hotspot": 83.0,
+  "gpu_power": 287.0,
+  "gpu_fan_rpm": 1675,
+  "gpu_clock": 2450,
+  "vram_clock": 2487,
+  "vram_used": 9.4,
+  "vram_total": 24.0,
+  "cpu_name": "AMD Ryzen 9 7950X3D",
+  "cpu_usage": 44.0,
+  "cpu_temperature": 61.0,
+  "cpu_clock": 5050,
+  "ram_used": 17.2,
+  "ram_total": 32.0,
+  "game_fps": null,
+  "frame_time": null
+}
+
+Optional Tauri commands used by this interface:
+
+set_click_through({ enabled: true })
+set_always_on_top({ enabled: true })
+close_overlay()
+minimize_overlay()
+
+Only get_hardware_stats is required for monitoring. If unavailable, the
+interface visibly enters DEMO mode and never presents simulated values as real.
+-->
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --accent: #ff3347;
+  --accent-rgb: 255,51,71;
+  --accent-two: #ff7a66;
+  --accent-two-rgb: 255,122,102;
+  --text: #f8f9fc;
+  --muted: #9da3b3;
+  --panel: rgba(13,15,21,.77);
+  --panel-strong: rgba(12,14,20,.92);
+  --tile: rgba(255,255,255,.055);
+  --tile-hover: rgba(255,255,255,.085);
+  --line: rgba(255,255,255,.11);
+  --shine: rgba(255,255,255,.22);
+  --shadow: rgba(0,0,0,.42);
+  --danger: #ff4b5f;
+  --warning: #ffb648;
+  --success: #45e5a1;
+  --radius: 22px;
+  --scale: 1;
+  --glass-opacity: .9;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: Inter, sans-serif;
+  user-select: none;
+}
+
+button,
+select,
+input {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+body {
+  display: grid;
+  place-items: center;
+}
+
+/* Main shell */
+
+#overlay {
+  position: relative;
+  width: min(960px, 100vw);
+  min-width: 340px;
+  max-height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) * var(--scale));
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.07), transparent 35%),
+    var(--panel);
+  box-shadow:
+    0 24px 70px var(--shadow),
+    inset 0 1px rgba(255,255,255,.1);
+  backdrop-filter: blur(30px) saturate(160%);
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  opacity: var(--glass-opacity);
+  transform: translateZ(0);
+}
+
+#overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  background:
+    radial-gradient(circle at 9% 5%, rgba(var(--accent-rgb),.25), transparent 31%),
+    radial-gradient(circle at 92% 110%, rgba(var(--accent-two-rgb),.16), transparent 39%);
+}
+
+#overlay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px rgba(255,255,255,.16),
+    inset 0 -1px rgba(255,255,255,.035);
+}
+
+.ambient {
+  position: absolute;
+  z-index: -2;
+  width: 270px;
+  height: 270px;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb),.13);
+  filter: blur(72px);
+  pointer-events: none;
+  animation: ambient-drift 9s ease-in-out infinite alternate;
+}
+
+.ambient.a {
+  top: -160px;
+  left: 5%;
+}
+
+.ambient.b {
+  right: -100px;
+  bottom: -180px;
+  background: rgba(var(--accent-two-rgb),.12);
+  animation-delay: -4s;
+}
+
+@keyframes ambient-drift {
+  to { transform: translate3d(55px,28px,0) scale(1.15); }
+}
+
+/* Header */
+
+header {
+  height: 50px;
+  padding: 0 12px 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+  background: rgba(255,255,255,.018);
+}
+
+.drag-region {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: grab;
+  -webkit-app-region: drag;
+}
+
+.drag-region:active {
+  cursor: grabbing;
+}
+
+.brand-mark {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  transform: rotate(45deg);
+  border-radius: 7px;
+  background: linear-gradient(145deg,var(--accent),var(--accent-two));
+  box-shadow:
+    0 0 16px rgba(var(--accent-rgb),.42),
+    inset 0 1px rgba(255,255,255,.38);
+}
+
+.brand-mark span {
+  transform: rotate(-45deg);
+  font: 700 9px/1 Space Grotesk, sans-serif;
+}
+
+.brand-copy {
+  min-width: 0;
+}
+
+.brand-name {
+  font: 700 12px/1 Space Grotesk, sans-serif;
+  letter-spacing: .12em;
+}
+
+.device-name {
+  margin-top: 4px;
+  max-width: 410px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(69,229,161,.25);
+  border-radius: 999px;
+  background: rgba(69,229,161,.07);
+  color: var(--success);
+  font: 600 9px/1 Space Grotesk, sans-serif;
+  letter-spacing: .08em;
+}
+
+.source.demo {
+  border-color: rgba(255,182,72,.25);
+  background: rgba(255,182,72,.08);
+  color: var(--warning);
+}
+
+.source.error {
+  border-color: rgba(255,75,95,.3);
+  background: rgba(255,75,95,.08);
+  color: var(--danger);
+}
+
+.source-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.actions {
+  display: flex;
+  gap: 5px;
+  -webkit-app-region: no-drag;
+}
+
+.icon-button {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  transition: .18s ease;
+}
+
+.icon-button:hover {
+  border-color: var(--line);
+  background: rgba(255,255,255,.07);
+}
+
+.icon-button.danger:hover {
+  border-color: rgba(255,75,95,.25);
+  background: rgba(255,75,95,.12);
+  color: #ff7a88;
+}
+
+.icon-button svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+/* Primary HUD */
+
+#hud {
+  padding: 10px;
+}
+
+.hud-grid {
+  display: grid;
+  grid-template-columns: repeat(6,minmax(105px,1fr));
+  gap: 7px;
+}
+
+.metric {
+  position: relative;
+  min-width: 0;
+  height: 86px;
+  overflow: hidden;
+  padding: 11px 11px 10px;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 15px;
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.04),transparent 70%),
+    var(--tile);
+  transition:
+    background .18s ease,
+    border-color .18s ease,
+    transform .18s ease;
+}
+
+.metric:hover {
+  z-index: 2;
+  transform: translateY(-1px);
+  border-color: rgba(var(--accent-rgb),.24);
+  background: var(--tile-hover);
+}
+
+.metric::before {
+  content: "";
+  position: absolute;
+  top: -45px;
+  right: -45px;
+  width: 95px;
+  height: 95px;
+  border-radius: 50%;
+  background: rgba(var(--accent-rgb),.13);
+  filter: blur(28px);
+}
+
+.metric-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.metric-label {
+  overflow: hidden;
+  color: var(--muted);
+  font: 600 9px/1 Space Grotesk, sans-serif;
+  letter-spacing: .09em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-status {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 7px rgba(69,229,161,.65);
+}
+
+.metric-status.warning {
+  background: var(--warning);
+  box-shadow: 0 0 7px rgba(255,182,72,.65);
+}
+
+.metric-status.danger {
+  background: var(--danger);
+  box-shadow: 0 0 7px rgba(255,75,95,.65);
+}
+
+.metric-value {
+  position: relative;
+  margin-top: 7px;
+  overflow: hidden;
+  font: 700 23px/.95 Space Grotesk, sans-serif;
+  letter-spacing: -.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-unit {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.metric-detail {
+  position: relative;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  left: 10px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.075);
+}
+
+.progress > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg,var(--accent),var(--accent-two));
+  box-shadow: 0 0 8px rgba(var(--accent-rgb),.5);
+  transition: width .65s cubic-bezier(.2,.7,.2,1);
+}
+
+/* Detail strip */
+
+.details {
+  margin-top: 7px;
+  display: grid;
+  grid-template-columns: repeat(8,1fr);
+  gap: 6px;
+}
+
+.detail {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid rgba(255,255,255,.06);
+  border-radius: 11px;
+  background: rgba(255,255,255,.025);
+}
+
+.detail-label {
+  overflow: hidden;
+  color: var(--muted);
+  font: 600 7.5px/1 Space Grotesk,sans-serif;
+  letter-spacing: .07em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-value {
+  margin-top: 5px;
+  overflow: hidden;
+  font: 600 11px/1 Space Grotesk,sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Layout: bar */
+
+body[data-layout="bar"] #overlay {
+  width: min(960px,100vw);
+}
+
+body[data-layout="bar"] .details {
+  display: none;
+}
+
+body[data-layout="bar"] .metric {
+  height: 69px;
+}
+
+body[data-layout="bar"] .metric-detail {
+  display: none;
+}
+
+body[data-layout="bar"] header {
+  height: 42px;
+}
+
+/* Layout: corner */
+
+body[data-layout="corner"] #overlay {
+  width: min(390px,100vw);
+}
+
+body[data-layout="corner"] .hud-grid {
+  grid-template-columns: repeat(3,1fr);
+}
+
+body[data-layout="corner"] .details {
+  grid-template-columns: repeat(4,1fr);
+}
+
+body[data-layout="corner"] .device-name {
+  max-width: 180px;
+}
+
+/* Layout: vertical */
+
+body[data-layout="vertical"] {
+  align-items: start;
+  justify-items: start;
+}
+
+body[data-layout="vertical"] #overlay {
+  width: min(255px,100vw);
+}
+
+body[data-layout="vertical"] header {
+  padding-left: 12px;
+}
+
+body[data-layout="vertical"] .brand-copy,
+body[data-layout="vertical"] .source,
+body[data-layout="vertical"] .minimize-button {
+  display: none;
+}
+
+body[data-layout="vertical"] .hud-grid {
+  grid-template-columns: 1fr;
+}
+
+body[data-layout="vertical"] .metric {
+  height: 58px;
+  padding: 9px 11px;
+}
+
+body[data-layout="vertical"] .metric-value {
+  margin-top: 5px;
+  font-size: 18px;
+}
+
+body[data-layout="vertical"] .metric-detail {
+  position: absolute;
+  right: 11px;
+  bottom: 13px;
+  max-width: 105px;
+  text-align: right;
+}
+
+body[data-layout="vertical"] .details {
+  grid-template-columns: repeat(2,1fr);
+}
+
+/* Layout: minimal */
+
+body[data-layout="minimal"] #overlay {
+  width: min(760px,100vw);
+  border-radius: 16px;
+}
+
+body[data-layout="minimal"] header,
+body[data-layout="minimal"] .details,
+body[data-layout="minimal"] .metric-top,
+body[data-layout="minimal"] .metric-detail,
+body[data-layout="minimal"] .progress {
+  display: none;
+}
+
+body[data-layout="minimal"] #hud {
+  padding: 6px;
+}
+
+body[data-layout="minimal"] .hud-grid {
+  grid-template-columns: repeat(6,1fr);
+  gap: 4px;
+}
+
+body[data-layout="minimal"] .metric {
+  height: 38px;
+  padding: 7px 9px;
+  border-radius: 11px;
+}
+
+body[data-layout="minimal"] .metric-value {
+  margin-top: 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 24px;
+}
+
+/* Settings */
+
+#settings {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  width: min(320px,100%);
+  height: 100%;
+  overflow: auto;
+  padding: 18px;
+  border-left: 1px solid var(--line);
+  background: var(--panel-strong);
+  box-shadow: -18px 0 45px rgba(0,0,0,.28);
+  backdrop-filter: blur(28px);
+  transform: translateX(105%);
+  transition: transform .28s cubic-bezier(.2,.75,.2,1);
+}
+
+#settings.open {
+  transform: none;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-header h2 {
+  font: 700 16px/1 Space Grotesk,sans-serif;
+}
+
+.settings-section {
+  margin-top: 20px;
+}
+
+.settings-label {
+  margin-bottom: 9px;
+  color: var(--muted);
+  font: 600 9px/1 Space Grotesk,sans-serif;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.choice {
+  min-height: 34px;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255,255,255,.03);
+  cursor: pointer;
+  transition: .18s ease;
+}
+
+.choice:hover,
+.choice.active {
+  border-color: rgba(var(--accent-rgb),.48);
+  background: rgba(var(--accent-rgb),.12);
+}
+
+.themes {
+  display: grid;
+  grid-template-columns: repeat(6,1fr);
+  gap: 9px;
+}
+
+.theme {
+  aspect-ratio: 1;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: linear-gradient(145deg,var(--swatch-a),var(--swatch-b));
+  cursor: pointer;
+  transition: .18s ease;
+}
+
+.theme:hover {
+  transform: scale(1.1);
+}
+
+.theme.active {
+  border-color: white;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.1);
+}
+
+.range-row,
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.range-row input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.range-output {
+  width: 42px;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.toggle-row {
+  justify-content: space-between;
+  min-height: 34px;
+}
+
+.toggle-name {
+  font-size: 11px;
+}
+
+.switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+}
+
+.switch input {
+  display: none;
+}
+
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255,255,255,.12);
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.switch span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: .2s ease;
+}
+
+.switch input:checked + span {
+  background: var(--accent);
+}
+
+.switch input:checked + span::after {
+  transform: translateX(16px);
+}
+
+.note {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+/* Toasts */
+
+#toasts {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 100;
+  display: grid;
+  gap: 7px;
+  pointer-events: none;
+}
+
+.toast {
+  max-width: 330px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(12,14,20,.92);
+  box-shadow: 0 12px 30px rgba(0,0,0,.3);
+  backdrop-filter: blur(20px);
+  color: var(--text);
+  font-size: 10px;
+  animation: toast-in .25s ease,toast-out .25s ease 2.75s forwards;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes toast-out {
+  to { opacity: 0; transform: translateY(-8px); }
+}
+
+/* Responsive */
+
+@media (max-width: 740px) {
+  .hud-grid {
+    grid-template-columns: repeat(3,1fr);
+  }
+
+  .details {
+    grid-template-columns: repeat(4,1fr);
+  }
+}
+
+@media (max-width: 470px) {
+  .hud-grid {
+    grid-template-columns: repeat(2,1fr);
+  }
+
+  .details {
+    grid-template-columns: repeat(2,1fr);
+  }
+
+  .device-name,
+  .source,
+  .minimize-button {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+}
+</style>
+</head>
+
+<body data-layout="corner">
+<div id="overlay">
+  <div class="ambient a"></div>
+  <div class="ambient b"></div>
+
+  <header>
+    <div class="drag-region" data-tauri-drag-region>
+      <div class="brand-mark"><span>AMD</span></div>
+
+      <div class="brand-copy">
+        <div class="brand-name">LIQUID HUD</div>
+        <div class="device-name" id="deviceName">Waiting for hardware provider</div>
+      </div>
+    </div>
+
+    <div class="source demo" id="sourceBadge">
+      <span class="source-dot"></span>
+      <span id="sourceText">DEMO</span>
+    </div>
+
+    <div class="actions">
+      <button class="icon-button" id="settingsButton" title="Settings" aria-label="Open settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.5v-.09A1.7 1.7 0 0 0 8.4 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H2.2V9.5h.09A1.7 1.7 0 0 0 4 8.4a1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.46 3.6l.06.06A1.7 1.7 0 0 0 8.4 4a1.7 1.7 0 0 0 1-.6A1.7 1.7 0 0 0 9.8 2.3V2.2h4.1v.09A1.7 1.7 0 0 0 15 4a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.4 8.4a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4h.1v4.1h-.09A1.7 1.7 0 0 0 19.4 15Z"></path>
+        </svg>
+      </button>
+
+      <button class="icon-button minimize-button" id="minimizeButton" title="Minimize" aria-label="Minimize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12h14"></path>
+        </svg>
+      </button>
+
+      <button class="icon-button danger" id="closeButton" title="Close" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="m6 6 12 12M18 6 6 18"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="hud">
+    <section class="hud-grid">
+      <article class="metric">
+        <div class="metric-top">
+          <span class="metric-label">GPU LOAD</span>
+          <span class="metric-status" id="gpuUsageStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="gpuUsage">--</span><span class="metric-unit">%</span>
+        </div>
+        <div class="metric-detail" id="gpuClock">-- MHz</div>
+        <div class="progress"><span id="gpuUsageBar"></span></div>
+      </article>
+
+      <article class="metric">
+        <div class="metric-top">
+          <span class="metric-label">GPU TEMP</span>
+          <span class="metric-status" id="gpuTempStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="gpuTemperature">--</span><span class="metric-unit">°C</span>
+        </div>
+        <div class="metric-detail" id="gpuHotspot">Hotspot --°C</div>
+        <div class="progress"><span id="gpuTemperatureBar"></span></div>
+      </article>
+
+      <article class="metric">
+        <div class="metric-top">
+          <span class="metric-label">GPU POWER</span>
+          <span class="metric-status" id="gpuPowerStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="gpuPower">--</span><span class="metric-unit">W</span>
+        </div>
+        <div class="metric-detail" id="gpuFan">Fan -- RPM</div>
+        <div class="progress"><span id="gpuPowerBar"></span></div>
+      </article>
+
+      <article class="metric">
+        <div class="metric-top">
+          <span class="metric-label">CPU LOAD</span>
+          <span class="metric-status" id="cpuUsageStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="cpuUsage">--</span><span class="metric-unit">%</span>
+        </div>
+        <div class="metric-detail" id="cpuClock">-- MHz</div>
+        <div class="progress"><span id="cpuUsageBar"></span></div>
+      </article>
+
+      <article class="metric">
+        <div class="metric-top">
+          <span class="metric-label">MEMORY</span>
+          <span class="metric-status" id="memoryStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="memoryUsed">--</span><span class="metric-unit">GB</span>
+        </div>
+        <div class="metric-detail" id="memoryTotal">-- GB total</div>
+        <div class="progress"><span id="memoryBar"></span></div>
+      </article>
+
+      <article class="metric">
+        <div class="metric-top">
+          <span class="metric-label">GAME FPS</span>
+          <span class="metric-status" id="fpsStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="gameFps">N/A</span><span class="metric-unit" id="fpsUnit"></span>
+        </div>
+        <div class="metric-detail" id="frameTime">No game FPS provider</div>
+        <div class="progress"><span id="fpsBar"></span></div>
+      </article>
+    </section>
+
+    <section class="details">
+      <div class="detail">
+        <div class="detail-label">HOTSPOT</div>
+        <div class="detail-value" id="detailHotspot">--°C</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">FAN</div>
+        <div class="detail-value" id="detailFan">-- RPM</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">GPU CLOCK</div>
+        <div class="detail-value" id="detailGpuClock">-- MHz</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">VRAM CLOCK</div>
+        <div class="detail-value" id="detailVramClock">-- MHz</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">VRAM</div>
+        <div class="detail-value" id="detailVram">-- / -- GB</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">CPU TEMP</div>
+        <div class="detail-value" id="detailCpuTemp">--°C</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">FRAME TIME</div>
+        <div class="detail-value" id="detailFrameTime">-- ms</div>
+      </div>
+
+      <div class="detail">
+        <div class="detail-label">POLL RATE</div>
+        <div class="detail-value" id="pollRate">500 ms</div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="settings">
+    <div class="settings-header">
+      <h2>Overlay settings</h2>
+
+      <button class="icon-button" id="closeSettings" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="m6 6 12 12M18 6 6 18"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Layout</div>
+
+      <div class="choice-grid" id="layoutChoices">
+        <button class="choice" data-layout="bar">Compact bar</button>
+        <button class="choice active" data-layout="corner">Corner panel</button>
+        <button class="choice" data-layout="vertical">Vertical</button>
+        <button class="choice" data-layout="minimal">Minimal</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Theme</div>
+
+      <div class="themes" id="themeChoices">
+        <button class="theme active" title="AMD Crimson" data-theme="crimson" style="--swatch-a:#ff3347;--swatch-b:#ff7a66"></button>
+        <button class="theme" title="Cyber Ice" data-theme="ice" style="--swatch-a:#18dcff;--swatch-b:#5c7cff"></button>
+        <button class="theme" title="Violet" data-theme="violet" style="--swatch-a:#a66cff;--swatch-b:#ff67cf"></button>
+        <button class="theme" title="Toxic" data-theme="toxic" style="--swatch-a:#a4ff4f;--swatch-b:#31e6a1"></button>
+        <button class="theme" title="Amber" data-theme="amber" style="--swatch-a:#ffb02e;--swatch-b:#ff6645"></button>
+        <button class="theme" title="Monochrome" data-theme="mono" style="--swatch-a:#f4f6fb;--swatch-b:#7e879b"></button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Glass opacity</div>
+
+      <div class="range-row">
+        <input id="opacityRange" type="range" min="45" max="100" value="90">
+        <output class="range-output" id="opacityOutput">90%</output>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Scale</div>
+
+      <div class="range-row">
+        <input id="scaleRange" type="range" min="80" max="125" value="100">
+        <output class="range-output" id="scaleOutput">100%</output>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Sensor refresh rate</div>
+
+      <div class="choice-grid" id="pollChoices">
+        <button class="choice" data-poll="250">250 ms</button>
+        <button class="choice active" data-poll="500">500 ms</button>
+        <button class="choice" data-poll="1000">1 second</button>
+        <button class="choice" data-poll="2000">2 seconds</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Window behaviour</div>
+
+      <div class="toggle-row">
+        <span class="toggle-name">Always on top</span>
+        <label class="switch">
+          <input id="alwaysOnTop" type="checkbox" checked>
+          <span></span>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <span class="toggle-name">Click-through</span>
+        <label class="switch">
+          <input id="clickThrough" type="checkbox">
+          <span></span>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <span class="toggle-name">Reduce motion</span>
+        <label class="switch">
+          <input id="reduceMotion" type="checkbox">
+          <span></span>
+        </label>
+      </div>
+    </div>
+
+    <p class="note">
+      Browser mode uses clearly labelled demonstration data. Real AMD readings require the read-only ADLX Rust provider. Game FPS needs a separate frame-time source and is never inferred from this interface's own refresh rate.
+    </p>
+  </aside>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+/* ---------------------------------------------------------
+   Configuration
+--------------------------------------------------------- */
+
+const DEFAULT_SETTINGS = {
+  layout: "corner",
+  theme: "crimson",
+  opacity: 90,
+  scale: 100,
+  pollInterval: 500,
+  alwaysOnTop: true,
+  clickThrough: false,
+  reduceMotion: false
+};
+
+const THEMES = {
+  crimson: {
+    accent: "#ff3347",
+    accentRgb: "255,51,71",
+    second: "#ff7a66",
+    secondRgb: "255,122,102"
+  },
+  ice: {
+    accent: "#18dcff",
+    accentRgb: "24,220,255",
+    second: "#5c7cff",
+    secondRgb: "92,124,255"
+  },
+  violet: {
+    accent: "#a66cff",
+    accentRgb: "166,108,255",
+    second: "#ff67cf",
+    secondRgb: "255,103,207"
+  },
+  toxic: {
+    accent: "#a4ff4f",
+    accentRgb: "164,255,79",
+    second: "#31e6a1",
+    secondRgb: "49,230,161"
+  },
+  amber: {
+    accent: "#ffb02e",
+    accentRgb: "255,176,46",
+    second: "#ff6645",
+    secondRgb: "255,102,69"
+  },
+  mono: {
+    accent: "#f4f6fb",
+    accentRgb: "244,246,251",
+    second: "#7e879b",
+    secondRgb: "126,135,155"
+  }
+};
+
+const DEMO_BASE = {
+  source: "DEMO",
+  gpu_name: "AMD Radeon demonstration",
+  gpu_usage: 72,
+  gpu_temperature: 67,
+  gpu_hotspot: 81,
+  gpu_power: 225,
+  gpu_fan_rpm: 1480,
+  gpu_clock: 2420,
+  vram_clock: 2487,
+  vram_used: 7.8,
+  vram_total: 16,
+  cpu_name: "AMD Ryzen demonstration",
+  cpu_usage: 43,
+  cpu_temperature: 59,
+  cpu_clock: 4875,
+  ram_used: 15.3,
+  ram_total: 32,
+  game_fps: null,
+  frame_time: null
+};
+
+/* ---------------------------------------------------------
+   Application state
+--------------------------------------------------------- */
+
+let settings = loadSettings();
+let readings = { ...DEMO_BASE };
+let smooth = { ...DEMO_BASE };
+let pollTimer = null;
+let demoTick = 0;
+let backendAvailable = false;
+let backendFailures = 0;
+
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+
+/* ---------------------------------------------------------
+   Tauri bridge
+--------------------------------------------------------- */
+
+function getInvoke() {
+  if (window.__TAURI__?.core?.invoke) {
+    return window.__TAURI__.core.invoke;
+  }
+
+  if (window.__TAURI__?.invoke) {
+    return window.__TAURI__.invoke;
+  }
+
+  return null;
+}
+
+async function invokeOptional(command, payload = {}) {
+  const invoke = getInvoke();
+
+  if (!invoke) {
+    return null;
+  }
+
+  try {
+    return await invoke(command, payload);
+  } catch (error) {
+    console.warn(`${command} failed:`, error);
+    return null;
+  }
+}
+
+async function readHardware() {
+  const invoke = getInvoke();
+
+  if (!invoke) {
+    backendAvailable = false;
+    readings = createDemoReading();
+    return;
+  }
+
+  try {
+    const result = await invoke("get_hardware_stats");
+
+    if (!result || typeof result !== "object") {
+      throw new Error("Hardware provider returned no object");
+    }
+
+    readings = normalizeReading(result);
+    backendAvailable = true;
+    backendFailures = 0;
+  } catch (error) {
+    backendFailures += 1;
+    backendAvailable = false;
+    readings = createDemoReading();
+
+    if (backendFailures === 1) {
+      toast("ADLX provider unavailable. Showing demonstration data.");
+    }
+
+    console.warn("Hardware monitoring failed:", error);
+  }
+}
+
+/* ---------------------------------------------------------
+   Data handling
+--------------------------------------------------------- */
+
+function normalizeReading(raw) {
+  return {
+    source: String(raw.source || "ADLX"),
+    gpu_name: String(raw.gpu_name || "AMD GPU"),
+    gpu_usage: numberOrNull(raw.gpu_usage),
+    gpu_temperature: numberOrNull(raw.gpu_temperature),
+    gpu_hotspot: numberOrNull(raw.gpu_hotspot),
+    gpu_power: numberOrNull(raw.gpu_power),
+    gpu_fan_rpm: numberOrNull(raw.gpu_fan_rpm),
+    gpu_clock: numberOrNull(raw.gpu_clock),
+    vram_clock: numberOrNull(raw.vram_clock),
+    vram_used: numberOrNull(raw.vram_used),
+    vram_total: numberOrNull(raw.vram_total),
+    cpu_name: String(raw.cpu_name || "AMD CPU"),
+    cpu_usage: numberOrNull(raw.cpu_usage),
+    cpu_temperature: numberOrNull(raw.cpu_temperature),
+    cpu_clock: numberOrNull(raw.cpu_clock),
+    ram_used: numberOrNull(raw.ram_used),
+    ram_total: numberOrNull(raw.ram_total),
+    game_fps: numberOrNull(raw.game_fps),
+    frame_time: numberOrNull(raw.frame_time)
+  };
+}
+
+function numberOrNull(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function createDemoReading() {
+  demoTick += 0.16;
+
+  const noise = amplitude => (Math.random() - 0.5) * amplitude;
+  const wave = (phase, amplitude) => Math.sin(demoTick + phase) * amplitude;
+
+  return {
+    ...DEMO_BASE,
+    gpu_usage: clamp(72 + wave(0,12) + noise(5),20,99),
+    gpu_temperature: clamp(67 + wave(.4,3) + noise(1),45,90),
+    gpu_hotspot: clamp(81 + wave(.3,4) + noise(1.2),55,105),
+    gpu_power: clamp(225 + wave(.7,28) + noise(12),60,360),
+    gpu_fan_rpm: Math.round(clamp(1480 + wave(.2,260) + noise(90),500,3200)),
+    gpu_clock: Math.round(clamp(2420 + wave(.9,120) + noise(50),900,2900)),
+    vram_clock: Math.round(clamp(2487 + noise(8),2400,2550)),
+    vram_used: clamp(7.8 + wave(.5,.8) + noise(.15),2,15),
+    cpu_usage: clamp(43 + wave(1.1,17) + noise(8),8,96),
+    cpu_temperature: clamp(59 + wave(.8,5) + noise(1.5),38,91),
+    cpu_clock: Math.round(clamp(4875 + wave(.7,230) + noise(80),3000,5400)),
+    ram_used: clamp(15.3 + wave(.25,.45) + noise(.08),8,28)
+  };
+}
+
+function updateSmoothedData() {
+  const numericKeys = [
+    "gpu_usage",
+    "gpu_temperature",
+    "gpu_hotspot",
+    "gpu_power",
+    "gpu_fan_rpm",
+    "gpu_clock",
+    "vram_clock",
+    "vram_used",
+    "vram_total",
+    "cpu_usage",
+    "cpu_temperature",
+    "cpu_clock",
+    "ram_used",
+    "ram_total",
+    "game_fps",
+    "frame_time"
+  ];
+
+  smooth.source = readings.source;
+  smooth.gpu_name = readings.gpu_name;
+  smooth.cpu_name = readings.cpu_name;
+
+  for (const key of numericKeys) {
+    const target = readings[key];
+
+    if (target === null) {
+      smooth[key] = null;
+      continue;
+    }
+
+    if (smooth[key] === null || !Number.isFinite(Number(smooth[key]))) {
+      smooth[key] = target;
+      continue;
+    }
+
+    smooth[key] += (target - smooth[key]) * 0.28;
+  }
+}
+
+/* ---------------------------------------------------------
+   Rendering
+--------------------------------------------------------- */
+
+function render() {
+  updateSmoothedData();
+
+  const gpuUsage = smooth.gpu_usage;
+  const gpuTemp = smooth.gpu_temperature;
+  const gpuPower = smooth.gpu_power;
+  const cpuUsage = smooth.cpu_usage;
+  const ramPercentage = percentage(smooth.ram_used,smooth.ram_total);
+  const fps = smooth.game_fps;
+
+  setText("deviceName", backendAvailable
+    ? `${smooth.gpu_name} · ${smooth.cpu_name}`
+    : "Demonstration data · ADLX provider not connected"
+  );
+
+  renderSourceBadge();
+
+  setValue("gpuUsage",gpuUsage,0);
+  setText("gpuClock", `${format(smooth.gpu_clock,0)} MHz`);
+  setBar("gpuUsageBar",gpuUsage);
+  setHealth("gpuUsageStatus",gpuUsage,85,96);
+
+  setValue("gpuTemperature",gpuTemp,0);
+  setText("gpuHotspot", `Hotspot ${format(smooth.gpu_hotspot,0)}°C`);
+  setBar("gpuTemperatureBar",percentOf(gpuTemp,110));
+  setHealth("gpuTempStatus",gpuTemp,80,95);
+
+  setValue("gpuPower",gpuPower,0);
+  setText("gpuFan", `Fan ${format(smooth.gpu_fan_rpm,0)} RPM`);
+  setBar("gpuPowerBar",percentOf(gpuPower,400));
+  setHealth("gpuPowerStatus",gpuPower,320,380);
+
+  setValue("cpuUsage",cpuUsage,0);
+  setText("cpuClock", `${format(smooth.cpu_clock,0)} MHz`);
+  setBar("cpuUsageBar",cpuUsage);
+  setHealth("cpuUsageStatus",cpuUsage,85,96);
+
+  setValue("memoryUsed",smooth.ram_used,1);
+  setText("memoryTotal",`${format(smooth.ram_total,1)} GB total`);
+  setBar("memoryBar",ramPercentage);
+  setHealth("memoryStatus",ramPercentage,82,94);
+
+  if (fps === null) {
+    setText("gameFps","N/A");
+    setText("fpsUnit","");
+    setText("frameTime","No game FPS provider");
+    setBar("fpsBar",0);
+    setHealth("fpsStatus",null,0,0);
+  } else {
+    setText("gameFps",format(fps,0));
+    setText("fpsUnit","FPS");
+    setText(
+      "frameTime",
+      smooth.frame_time === null
+        ? `${format(1000 / Math.max(fps,1),1)} ms`
+        : `${format(smooth.frame_time,1)} ms`
+    );
+    setBar("fpsBar",percentOf(fps,240));
+    setHealthInverse("fpsStatus",fps,60,30);
+  }
+
+  setText("detailHotspot",`${format(smooth.gpu_hotspot,0)}°C`);
+  setText("detailFan",`${format(smooth.gpu_fan_rpm,0)} RPM`);
+  setText("detailGpuClock",`${format(smooth.gpu_clock,0)} MHz`);
+  setText("detailVramClock",`${format(smooth.vram_clock,0)} MHz`);
+  setText(
+    "detailVram",
+    `${format(smooth.vram_used,1)} / ${format(smooth.vram_total,1)} GB`
+  );
+  setText("detailCpuTemp",`${format(smooth.cpu_temperature,0)}°C`);
+
+  const frameTime = smooth.frame_time !== null
+    ? smooth.frame_time
+    : (fps !== null ? 1000 / Math.max(fps,1) : null);
+
+  setText("detailFrameTime",frameTime === null ? "-- ms" : `${format(frameTime,1)} ms`);
+  setText("pollRate",`${settings.pollInterval} ms`);
+}
+
+function renderSourceBadge() {
+  const badge = $("#sourceBadge");
+  const text = $("#sourceText");
+
+  badge.classList.remove("demo","error");
+
+  if (backendAvailable) {
+    text.textContent = String(smooth.source || "ADLX").toUpperCase();
+  } else {
+    badge.classList.add("demo");
+    text.textContent = "DEMO";
+  }
+}
+
+function setText(id,value) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = value;
+}
+
+function setValue(id,value,decimals = 0) {
+  setText(id,format(value,decimals));
+}
+
+function setBar(id,value) {
+  const element = document.getElementById(id);
+
+  if (element) {
+    element.style.width = `${clamp(Number(value) || 0,0,100)}%`;
+  }
+}
+
+function setHealth(id,value,warning,danger) {
+  const element = document.getElementById(id);
+  if (!element) return;
+
+  element.className = "metric-status";
+
+  if (value === null) {
+    element.classList.add("warning");
+  } else if (value >= danger) {
+    element.classList.add("danger");
+  } else if (value >= warning) {
+    element.classList.add("warning");
+  }
+}
+
+function setHealthInverse(id,value,warning,danger) {
+  const element = document.getElementById(id);
+  if (!element) return;
+
+  element.className = "metric-status";
+
+  if (value === null) {
+    element.classList.add("warning");
+  } else if (value <= danger) {
+    element.classList.add("danger");
+  } else if (value <= warning) {
+    element.classList.add("warning");
+  }
+}
+
+function format(value,decimals = 0) {
+  if (value === null || !Number.isFinite(Number(value))) {
+    return "--";
+  }
+
+  return Number(value).toFixed(decimals);
+}
+
+function percentage(used,total) {
+  if (
+    used === null ||
+    total === null ||
+    !Number.isFinite(used) ||
+    !Number.isFinite(total) ||
+    total <= 0
+  ) {
+    return 0;
+  }
+
+  return clamp((used / total) * 100,0,100);
+}
+
+function percentOf(value,maximum) {
+  if (value === null || !Number.isFinite(value) || maximum <= 0) {
+    return 0;
+  }
+
+  return clamp((value / maximum) * 100,0,100);
+}
+
+function clamp(value,min,max) {
+  return Math.min(max,Math.max(min,value));
+}
+
+/* ---------------------------------------------------------
+   Polling
+--------------------------------------------------------- */
+
+async function poll() {
+  await readHardware();
+  render();
+}
+
+function startPolling() {
+  clearInterval(pollTimer);
+  poll();
+  pollTimer = setInterval(poll,settings.pollInterval);
+}
+
+/* ---------------------------------------------------------
+   Settings and persistence
+--------------------------------------------------------- */
+
+function loadSettings() {
+  try {
+    return {
+      ...DEFAULT_SETTINGS,
+      ...JSON.parse(localStorage.getItem("amd-liquid-hud-settings") || "{}")
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(settings));
+}
+
+function applySettings() {
+  document.body.dataset.layout = settings.layout;
+
+  const theme = THEMES[settings.theme] || THEMES.crimson;
+  const root = document.documentElement.style;
+
+  root.setProperty("--accent",theme.accent);
+  root.setProperty("--accent-rgb",theme.accentRgb);
+  root.setProperty("--accent-two",theme.second);
+  root.setProperty("--accent-two-rgb",theme.secondRgb);
+  root.setProperty("--glass-opacity",String(settings.opacity / 100));
+  root.setProperty("--scale",String(settings.scale / 100));
+
+  document.body.style.fontSize = `${settings.scale}%`;
+  document.documentElement.classList.toggle("reduce-motion",settings.reduceMotion);
+
+  if (settings.reduceMotion) {
+    document.documentElement.style.setProperty("scroll-behavior","auto");
+    $("#overlay").style.setProperty("--motion","0s");
+  }
+
+  $("#opacityRange").value = settings.opacity;
+  $("#opacityOutput").textContent = `${settings.opacity}%`;
+  $("#scaleRange").value = settings.scale;
+  $("#scaleOutput").textContent = `${settings.scale}%`;
+  $("#alwaysOnTop").checked = settings.alwaysOnTop;
+  $("#clickThrough").checked = settings.clickThrough;
+  $("#reduceMotion").checked = settings.reduceMotion;
+
+  $$("#layoutChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.layout === settings.layout);
+  });
+
+  $$("#pollChoices .choice").forEach(button => {
+    button.classList.toggle(
+      "active",
+      Number(button.dataset.poll) === settings.pollInterval
+    );
+  });
+
+  $$("#themeChoices .theme").forEach(button => {
+    button.classList.toggle("active",button.dataset.theme === settings.theme);
+  });
+}
+
+/* ---------------------------------------------------------
+   UI events
+--------------------------------------------------------- */
+
+$("#settingsButton").addEventListener("click",() => {
+  $("#settings").classList.add("open");
+});
+
+$("#closeSettings").addEventListener("click",() => {
+  $("#settings").classList.remove("open");
+});
+
+$("#closeButton").addEventListener("click",async () => {
+  const result = await invokeOptional("close_overlay");
+
+  if (result === null && !getInvoke()) {
+    window.close();
+  }
+});
+
+$("#minimizeButton").addEventListener("click",async () => {
+  await invokeOptional("minimize_overlay");
+});
+
+$("#layoutChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-layout]");
+  if (!button) return;
+
+  settings.layout = button.dataset.layout;
+  saveSettings();
+  applySettings();
+});
+
+$("#themeChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-theme]");
+  if (!button) return;
+
+  settings.theme = button.dataset.theme;
+  saveSettings();
+  applySettings();
+});
+
+$("#pollChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-poll]");
+  if (!button) return;
+
+  settings.pollInterval = Number(button.dataset.poll);
+  saveSettings();
+  applySettings();
+  startPolling();
+});
+
+$("#opacityRange").addEventListener("input",event => {
+  settings.opacity = Number(event.target.value);
+  saveSettings();
+  applySettings();
+});
+
+$("#scaleRange").addEventListener("input",event => {
+  settings.scale = Number(event.target.value);
+  saveSettings();
+  applySettings();
+});
+
+$("#alwaysOnTop").addEventListener("change",async event => {
+  settings.alwaysOnTop = event.target.checked;
+  saveSettings();
+
+  const result = await invokeOptional("set_always_on_top",{
+    enabled: settings.alwaysOnTop
+  });
+
+  if (result === null && getInvoke()) {
+    toast("Always-on-top command is not registered.");
+  }
+});
+
+$("#clickThrough").addEventListener("change",async event => {
+  settings.clickThrough = event.target.checked;
+  saveSettings();
+
+  if (settings.clickThrough) {
+    $("#settings").classList.remove("open");
+  }
+
+  const result = await invokeOptional("set_click_through",{
+    enabled: settings.clickThrough
+  });
+
+  if (result === null) {
+    settings.clickThrough = false;
+    event.target.checked = false;
+    saveSettings();
+    toast("Click-through requires the native Tauri command.");
+  }
+});
+
+$("#reduceMotion").addEventListener("change",event => {
+  settings.reduceMotion = event.target.checked;
+  saveSettings();
+
+  document.documentElement.style.setProperty(
+    "--transition-speed",
+    settings.reduceMotion ? "0s" : ".25s"
+  );
+
+  $$(".ambient").forEach(ambient => {
+    ambient.style.animationPlayState = settings.reduceMotion ? "paused" : "running";
+  });
+});
+
+window.addEventListener("keydown",event => {
+  if (event.key === "Escape") {
+    $("#settings").classList.remove("open");
+  }
+
+  if (event.key === "F10") {
+    event.preventDefault();
+    $("#clickThrough").click();
+  }
+
+  if (event.key === "F11") {
+    event.preventDefault();
+    cycleLayout();
+  }
+
+  if (event.key === "F12") {
+    event.preventDefault();
+    cycleTheme();
+  }
+});
+
+function cycleLayout() {
+  const layouts = ["bar","corner","vertical","minimal"];
+  const current = layouts.indexOf(settings.layout);
+
+  settings.layout = layouts[(current + 1) % layouts.length];
+  saveSettings();
+  applySettings();
+  toast(`Layout: ${settings.layout}`);
+}
+
+function cycleTheme() {
+  const themes = Object.keys(THEMES);
+  const current = themes.indexOf(settings.theme);
+
+  settings.theme = themes[(current + 1) % themes.length];
+  saveSettings();
+  applySettings();
+  toast(`Theme: ${settings.theme}`);
+}
+
+function toast(message) {
+  const element = document.createElement("div");
+  element.className = "toast";
+  element.textContent = message;
+  $("#toasts").appendChild(element);
+
+  setTimeout(() => element.remove(),3100);
+}
+
+/* ---------------------------------------------------------
+   Startup
+--------------------------------------------------------- */
+
+applySettings();
+startPolling();
+
+invokeOptional("set_always_on_top",{
+  enabled: settings.alwaysOnTop
+});
+
+if (!getInvoke()) {
+  toast("Browser demo mode. Compile with Tauri and connect ADLX for real sensors.");
+}
+</script>
+</body>
+</html>
