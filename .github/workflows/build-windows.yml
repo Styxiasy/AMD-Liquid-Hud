@@ -3,6 +3,9 @@ name: Build Windows app
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -21,61 +24,72 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@v4
 
       - name: Set up Node
+        id: node
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Set up Rust
+        id: rust
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Rust build
+        id: cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
 
       - name: Install Tauri CLI
+        id: install
         shell: pwsh
         run: |
           npm install 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build
+        id: build
         shell: pwsh
         run: |
           npm run tauri build 2>&1 | Tee-Object -FilePath build.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: List artifacts
-        if: success()
-        shell: pwsh
-        run: |
-          Get-ChildItem -File src-tauri/target/release/*.exe | Select-Object Name, Length
-          Get-ChildItem -File src-tauri/target/release/bundle/nsis/*.exe -ErrorAction SilentlyContinue |
-            Select-Object Name, Length
-
+      # Publishing is best effort: a release hiccup must not hide a good build.
       - name: Publish release
+        id: release
         if: success()
+        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
-          TAG="v$APP_VERSION"
-          FILES="src-tauri/target/release/amd-liquid-hud.exe"
-          SETUP=$(ls src-tauri/target/release/bundle/nsis/*.exe 2>/dev/null | head -1 || true)
-          [ -n "$SETUP" ] && FILES="$FILES $SETUP"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $FILES --clobber
-          else
-            gh release create "$TAG" $FILES \
-              --title "AMD Liquid HUD $APP_VERSION" \
-              --notes "Tauri 2 build. amd-liquid-hud.exe runs standalone; the -setup.exe is the installer."
-          fi
+          set -o pipefail
+          {
+            TAG="v$APP_VERSION"
+            FILES="src-tauri/target/release/amd-liquid-hud.exe"
+            SETUP=$(ls src-tauri/target/release/bundle/nsis/*.exe 2>/dev/null | head -1)
+            if [ -n "$SETUP" ]; then FILES="$FILES $SETUP"; fi
+            echo "tag: $TAG"
+            echo "files: $FILES"
+            echo "gh version: $(gh --version | head -1)"
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "release exists, uploading with --clobber"
+              gh release upload "$TAG" $FILES --clobber --repo "$GITHUB_REPOSITORY"
+            else
+              echo "creating release"
+              gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+                --title "AMD Liquid HUD $APP_VERSION" \
+                --notes "Tauri 2 build. amd-liquid-hud.exe runs standalone; the -setup.exe is the installer."
+            fi
+            echo "--- release state ---"
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
+          } 2>&1 | tee release.log
 
       - name: Upload artifact
+        id: artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -85,14 +99,17 @@ jobs:
             src-tauri/target/release/*.exe
             src-tauri/target/release/bundle/nsis/*.exe
             build.log
+            release.log
 
       - name: Report outcome
+        id: report
         if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           OUTCOME: ${{ job.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STEPS: ${{ toJSON(steps) }}
         run: |
           {
             echo "Automatic build report for commit ${{ github.sha }}."
@@ -100,13 +117,25 @@ jobs:
             echo "- Outcome: **$OUTCOME**"
             echo "- Run: $RUN_URL"
             echo
-            echo "Last 80 lines of the build log:"
+            echo "### Steps"
+            echo
+            echo "$STEPS" | jq -r 'to_entries[] | "- \(.key): \(.value.outcome)"' 2>/dev/null \
+              || echo "(could not read step outcomes)"
+            echo
+            echo "### Release step log"
+            echo
+            echo '```'
+            if [ -f release.log ]; then tail -n 40 release.log; else echo "(release step did not run)"; fi
+            echo '```'
+            echo
+            echo "### Build log, last 80 lines"
             echo
             echo '```'
             if [ -f build.log ]; then tail -n 80 build.log; else echo "(no build.log was written)"; fi
             echo '```'
           } > report.md
           gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
             --title "[build] $OUTCOME - ${GITHUB_SHA:0:7}" \
             --body-file report.md \
             || echo "could not create the build report issue"

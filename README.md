@@ -1,72 +1,111 @@
 # AMD Liquid HUD
 
-A Tauri 2 desktop overlay for the AMD Liquid HUD interface, with real hardware
-readings taken in Rust from user-mode Windows sources.
+A desktop overlay that shows GPU, CPU and memory readings in a glassy HUD panel.
+Built with Tauri 2: a Rust backend, the WebView2 webview that ships with Windows,
+and a single HTML file for the interface. No Electron, no driver, no vendor SDK.
 
-## What is in here
+<img src="docs/screenshot.png" alt="The AMD Liquid HUD panel: GPU load, CPU load, memory and VRAM, with dashes for the values that need a driver" width="480">
 
-```
-web/index.html        the interface file, byte-identical to the one supplied
-web/fonts.css         Inter and Space Grotesk, bundled so the look is the same offline
-src-tauri/src/lib.rs  window commands, click-through, window sizing
-src-tauri/src/hardware.rs  the user-mode sensor layer
-.github/workflows/build-windows.yml  builds the Windows exe on GitHub Actions
-```
+<sub>Interface preview with sample readings. In the app the badge reads `USER-MODE` and the numbers come from the sensor layer below. Values that cannot be read without a driver stay at `--`.</sub>
 
-## Build
+## What it does
 
-Locally on Windows:
+- Reads GPU load, VRAM use, CPU load, CPU clock and RAM straight from Windows,
+  in Rust, from user-mode sources only.
+- Draws them in the HUD: three layouts (corner, bar, vertical), light and dark
+  themes, always-on-top, and an optional click-through mode for gaming.
+- Keeps the interface file exactly as designed. The app supplies the numbers and
+  the window; it does not restyle the panel.
+
+## Readings: what is real, and what is not
+
+| Value | Shown | Source |
+| --- | --- | --- |
+| GPU load | real | PDH `\GPU Engine(*)\Utilization Percentage`, 3D engines summed per adapter, busiest adapter reported |
+| VRAM used | real | PDH `\GPU Adapter Memory(*)\Dedicated Usage` |
+| VRAM total | real | display adapter registry value `HardwareInformation.qwMemorySize` |
+| CPU load | real | `GetSystemTimes` deltas |
+| CPU clock | real | PDH `\Processor Information(_Total)\% Processor Performance` x the processor's nominal clock |
+| RAM used / total | real | `GlobalMemoryStatusEx` |
+| GPU name | real | display adapter registry value `DriverDesc` |
+| CPU name | real | `ProcessorNameString` |
+| GPU temperature | `--` | not exposed to user-mode programs; needs a driver or the vendor SDK |
+| GPU hotspot | `--` | same |
+| GPU power | `--` | same |
+| Fan speed | `--` | same |
+| GPU clock, VRAM clock | `--` | same |
+| CPU temperature | `--` | Windows gives ordinary programs no CPU die temperature |
+| Game FPS, frame time | `N/A` | needs a separate frame-time source; the app never infers FPS from its own refresh rate |
+
+The `--` rows are deliberate. The app reports nothing rather than a made-up
+number, and the panel draws a dash.
+
+## Run it
+
+Windows 10 or 11, 64-bit.
+
+1. Open the **Releases** page of this repository and download either
+   `amd-liquid-hud.exe` (portable, no installation) or the `-setup.exe`
+   installer.
+2. Run it. If Windows reports a missing WebView2 runtime, install the free
+   Microsoft Edge WebView2 runtime and start the app again.
+3. The gear button opens the settings: layout, theme, always-on-top, and
+   click-through.
+
+Click-through makes the window ignore the mouse. While it is on, press
+`Ctrl + Alt + H` to give input back to the window.
+
+## Build from source
+
+Windows with Rust (stable), Node 20+ and the WebView2 runtime:
 
 ```
 npm install
 npm run tauri build
 ```
 
-Output: `src-tauri/target/release/amd-liquid-hud.exe` and the installer at
-`src-tauri/target/release/bundle/nsis/`.
+Output:
 
-CI: push to `main` (or run the workflow manually). The workflow builds on
-`windows-latest`, uploads the exe and installer as build artifacts, publishes
-them to a GitHub Release (`v2.0.0`), and opens one issue per run with the
-outcome and the tail of the build log.
+- `src-tauri/target/release/amd-liquid-hud.exe`
+- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.0.0_x64-setup.exe`
 
-## Readings
+The same two files are produced by the GitHub Actions workflow on
+`windows-latest` (`.github/workflows/build-windows.yml`) on every push to
+`main`.
 
-Real, read in Rust:
+## No driver access
 
-| Value | Source |
-| --- | --- |
-| GPU load | PDH `\GPU Engine(*)\Utilization Percentage`, 3D engines summed per adapter, busiest adapter reported |
-| VRAM used | PDH `\GPU Adapter Memory(*)\Dedicated Usage` |
-| VRAM total | adapter registry `HardwareInformation.qwMemorySize` |
-| CPU load | `GetSystemTimes` deltas |
-| CPU clock | PDH `\Processor Information(_Total)\% Processor Performance` x nominal clock from the registry |
-| RAM used / total | `GlobalMemoryStatusEx` |
-| GPU / CPU name | adapter `DriverDesc`, `CentralProcessor\0\ProcessorNameString` |
+This project does not install or talk to a driver. There is no kernel component,
+no driver installation step, no ADLX or AMD driver SDK, no injection into other
+processes, and nothing that touches GPU or chipset drivers. Everything comes from
+what Windows already publishes to ordinary desktop programs: performance
+counters, the registry, and two Win32 calls.
 
-Deliberately not reported, so the interface shows `--`:
+If a value needs a driver, it is not shown. That is the whole rule.
 
-- GPU temperature, hotspot, board power, fan speed: no user-mode source exists.
-  These need a driver or the vendor SDK (ADLX/ADL).
-- GPU and VRAM clocks: not exposed to user-mode programs.
-- CPU temperature: Windows gives ordinary programs no CPU die temperature; only
-  ACPI thermal zones, which are often missing or not the CPU.
-- FPS and frame time: needs a hook inside the game process.
+## Project layout
 
-## No driver
+```
+web/index.html              the interface, unchanged
+web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
+src-tauri/src/lib.rs        window commands, click-through, window sizing
+src-tauri/src/hardware.rs   the user-mode sensor layer
+src-tauri/tauri.conf.json   window and bundle configuration
+.github/workflows/          the Windows build
+```
 
-No kernel driver, no driver install, no ADLX or vendor SDK, no injection, no
-DLL patching. The app only asks Windows for numbers Windows already publishes to
-ordinary desktop programs.
+## البدء السريع
 
-## Click-through
+1. من صفحة **Releases** في هذا المستودع نزّل `amd-liquid-hud.exe` (يعمل بدون تثبيت)
+   أو ملف `-setup.exe` للتثبيت.
+2. شغّل الملف. إذا طلب ويندوز حزمة WebView2 ثبّتها مرة واحدة، ثم افتح البرنامج.
+3. زر الترس يفتح الإعدادات: شكل اللوحة، الثيم، التثبيت فوق النوافذ، والنقر من خلال
+   النافذة (لعبة بدون إزعاج). للخروج من وضع النقر من خلال اضغط `Ctrl + Alt + H`.
+4. الأرقام التي تظهر `--` لا يمكن قراءتها بدون درايفر، وهذا مقصود: البرنامج لا يلمس
+   الدرايفرات ولا يعرض أرقاماً غير حقيقية.
 
-The interface's click-through toggle is wired to the real window. While it is on
-the window ignores the mouse, so `Ctrl+Alt+H` gives input back. The taskbar's
-"Close window" also works.
+## Status
 
-## Window behaviour
-
-Frameless, transparent, always on top. The interface's header drag region moves
-it, and the window resizes itself to the panel the interface is showing (corner,
-bar or vertical layout).
+The app compiles in CI on `windows-latest` and produces the portable exe and the
+NSIS installer. What CI proves is that it builds; running it on a particular
+machine, and what that machine's counters report, is outside what CI can check.

@@ -7,7 +7,7 @@
 
 mod hardware;
 
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 /// Runs before the page's own scripts. It does two things the page expects from
 /// its Tauri host: it supplies the bundled fonts (the page's own @import points
