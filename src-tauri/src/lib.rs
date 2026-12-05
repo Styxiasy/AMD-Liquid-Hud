@@ -5,6 +5,8 @@
 // host: window controls, click-through, and real user-mode hardware readings.
 // Nothing in the page's markup, styling or script is changed.
 
+mod autostart;
+mod fps;
 mod hardware;
 
 use tauri::{WebviewUrl, WebviewWindowBuilder};
@@ -193,9 +195,20 @@ mod hotkey {
 /* ------------------------------ app ------------------------------ */
 
 pub fn run() {
-    hardware::start();
+    // --install-autostart and friends do their work and exit without a window.
+    if autostart::handle_command_line() {
+        return;
+    }
+    // A logon start must not stack on top of a copy the user opened by hand.
+    if !autostart::acquire_single_instance() {
+        return;
+    }
+    autostart::offer_once(std::env::args().any(|value| value == "--autostart"));
 
-    tauri::Builder::default()
+    hardware::start();
+    fps::start();
+
+    let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_hardware_stats,
             close_overlay,
@@ -223,6 +236,14 @@ pub fn run() {
             hotkey::watch(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run AMD Liquid HUD");
+        .build(tauri::generate_context!())
+        .expect("failed to build AMD Liquid HUD");
+
+    // Closing the window ends the app; the ETW session has to go with it or it
+    // is left behind for the next launch to clean up.
+    app.run(|_handle, event| {
+        if matches!(event, tauri::RunEvent::Exit) {
+            fps::stop();
+        }
+    });
 }

@@ -15,7 +15,11 @@
 //
 // Anything that needs a driver is left out of the struct on purpose, so the
 // interface draws "--" rather than a made-up number: GPU temperature, hotspot,
-// board power, fan speed, GPU and VRAM clocks, CPU temperature, FPS, frame time.
+// board power, fan speed, GPU and VRAM clocks, CPU temperature.
+//
+// FPS and frame time come from ETW instead, in fps.rs. They are present only
+// when that session could be started: Windows allows it for administrators and
+// for members of the "Performance Log Users" group.
 
 use serde::Serialize;
 
@@ -40,6 +44,10 @@ pub struct HardwareStats {
     pub ram_used: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ram_total: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_fps: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_time: Option<f64>,
 }
 
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -565,6 +573,7 @@ mod platform {
         };
 
         let (ram_used, ram_total) = memory();
+        let frame = crate::fps::latest();
 
         HardwareStats {
             source: "USER-MODE".to_string(),
@@ -583,6 +592,8 @@ mod platform {
             cpu_clock,
             ram_used,
             ram_total,
+            game_fps: frame.map(|rate| (rate.fps * 10.0).round() / 10.0),
+            frame_time: frame.map(|rate| (rate.frame_ms * 10.0).round() / 10.0),
         }
     }
 }
