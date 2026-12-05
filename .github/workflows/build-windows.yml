@@ -69,18 +69,21 @@ jobs:
           set -o pipefail
           {
             TAG="v$APP_VERSION"
-            FILES="src-tauri/target/release/amd-liquid-hud.exe"
+            # An array, quoted on use: the installer name contains spaces
+            # ("AMD Liquid HUD_2.0.0_x64-setup.exe") and word splitting on a
+            # plain string cut it in half last time.
+            FILES=("src-tauri/target/release/amd-liquid-hud.exe")
             SETUP=$(ls src-tauri/target/release/bundle/nsis/*.exe 2>/dev/null | head -1)
-            if [ -n "$SETUP" ]; then FILES="$FILES $SETUP"; fi
+            if [ -n "$SETUP" ]; then FILES+=("$SETUP"); fi
             echo "tag: $TAG"
-            echo "files: $FILES"
+            printf 'file: %s\n' "${FILES[@]}"
             echo "gh version: $(gh --version | head -1)"
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               echo "release exists, uploading with --clobber"
-              gh release upload "$TAG" $FILES --clobber --repo "$GITHUB_REPOSITORY"
+              gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
             else
               echo "creating release"
-              gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+              gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
                 --title "AMD Liquid HUD $APP_VERSION" \
                 --notes "Tauri 2 build. amd-liquid-hud.exe runs standalone; the -setup.exe is the installer."
             fi
