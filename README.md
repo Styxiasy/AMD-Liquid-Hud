@@ -16,8 +16,9 @@ no AMD SDK linked into the build.
 - Reads GPU temperature, hotspot, board power, fan speed and the GPU and VRAM
   clocks from ADLX, AMD's monitoring library, which the graphics driver already
   puts on the machine. The app loads it at runtime and reads it in-process.
-- Draws them in the HUD: three layouts (corner, bar, vertical), light and dark
-  themes, always-on-top, and an optional click-through mode for gaming.
+- Draws them in the HUD: five layouts (corner, bar, vertical, minimal, game
+  overlay), six themes, a frame and background of your choosing, always-on-top,
+  and an optional click-through mode for gaming.
 - Keeps the interface file exactly as designed. The app supplies the numbers and
   the window; it does not restyle the panel.
 
@@ -122,6 +123,54 @@ and the FPS card stays at `N/A`. That is deliberate: no invented numbers.
 Real-time ETW buffers flush once a second at best, so the FPS figure trails the
 game by about a second. Frame times are exact once they arrive.
 
+## Appearance
+
+Everything about how the panel looks is in the settings (the gear button):
+
+- **Frame**: None, Hairline or Glow. None is the default: no border line and no
+  shadow, the panel simply floats. Glow puts a soft accent halo around it.
+- **Background**: Glass, Solid or Clear. Clear draws only the tiles and the
+  text, with nothing behind them.
+- **Backdrop blur**: on or off. Off costs the GPU less, which matters while a
+  game is running.
+- **Corner radius**: 0 to 28 px, so the panel can be a rounded card or a
+  rectangle.
+- **Glass opacity** and **Scale**: how solid the panel is and how big the whole
+  thing is.
+- **Layout**: Compact bar, Corner panel, Vertical, Minimal, Game overlay.
+
+The window itself is undecorated and Windows draws no shadow around it, so
+there is no title bar and no outline of any kind.
+
+Keys: `F9` game overlay on and off, `F10` click-through, `F11` next layout,
+`F12` next theme.
+
+## Game overlay
+
+`F9` switches the HUD into a narrow strip: one row per metric, pinned against
+the left or right screen edge, vertically centred, at its own opacity (62% by
+default, adjustable separately from the panel). Pick the edge and the opacity
+under **Game overlay** in the settings.
+
+It also switches itself. While a game is in the foreground the strip comes up,
+and when the game closes the HUD goes back to the layout you were using. Turn
+that off with **Auto overlay when a game starts** if you would rather drive it
+with F9.
+
+What it can and cannot cover:
+
+- **Borderless windowed games**: the strip shows, because it is an ordinary
+  always-on-top window and the game is too.
+- **Exclusive fullscreen games**: it does not show. That mode hands the display
+  to the game and Windows hides every other window, this one included. Set the
+  game to borderless windowed or fullscreen windowed and the strip appears.
+
+Nothing here injects into the game, hooks its rendering or reads its memory.
+The switch is decided from three facts about the window that has focus: its
+size, its position, and whether it is a tool window. A maximised desktop window
+does not pass, because it is slightly larger than its monitor and does not start
+at the monitor origin.
+
 ## Run it
 
 Windows 10 or 11, 64-bit, with an AMD graphics driver if you want the GPU
@@ -130,11 +179,11 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.1.0_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.2.0_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
-3. The gear button opens the settings: layout, theme, always-on-top, and
-   click-through.
+3. The gear button opens the settings: layout, theme, frame, background, blur,
+   radius, opacity, scale, the game overlay, always-on-top and click-through.
 
 Click-through makes the window ignore the mouse. While it is on, press
 `Ctrl + Alt + H` to give input back to the window.
@@ -151,7 +200,7 @@ npm run tauri build
 Output:
 
 - `src-tauri/target/release/amd-liquid-hud.exe`
-- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.1.0_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.2.0_x64-setup.exe`
 
 The same two files are produced by the GitHub Actions workflow on
 `windows-latest` (`.github/workflows/build-windows.yml`) on every push to
@@ -188,9 +237,10 @@ else changes; the app simply runs with the permissions you gave it.
 ## Project layout
 
 ```
-web/index.html              the interface, unchanged
+web/index.html              the interface (v2.2.0 adds the appearance options and game overlay)
 web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
-src-tauri/src/lib.rs        window commands, click-through, window sizing
+src-tauri/src/lib.rs        window commands, click-through, window sizing and edge pinning
+src-tauri/src/game.rs       fullscreen-game detection for the automatic overlay
 src-tauri/src/hardware.rs   the user-mode sensor layer
 src-tauri/src/adlx.rs       GPU temperature, hotspot, power, fan and clocks via ADLX
 src-tauri/src/fps.rs        ETW frame counter (FPS and frame time)
@@ -204,20 +254,25 @@ src-tauri/tauri.conf.json   window and bundle configuration
 1. من صفحة **Releases** في هذا المستودع نزّل `amd-liquid-hud.exe` (يعمل بدون تثبيت)
    أو ملف `-setup.exe` للتثبيت.
 2. شغّل الملف. إذا طلب ويندوز حزمة WebView2 ثبّتها مرة واحدة، ثم افتح البرنامج.
-3. زر الترس يفتح الإعدادات: شكل اللوحة، الثيم، التثبيت فوق النوافذ، والنقر من خلال
-   النافذة (لعبة بدون إزعاج). للخروج من وضع النقر من خلال اضغط `Ctrl + Alt + H`.
-4. حرارة كرت الشاشة والهوت سبوت والطاقة وسرعة المروحة وترددات الكرت تأتي من مكتبة AMD
+3. زر الترس يفتح الإعدادات: شكل اللوحة، الثيم، الإطار (بدون إطار افتراضياً)،
+   الخلفية، التمويه، استدارة الأطراف، الشفافية، الحجم، وضع الأوفرلاي، التثبيت فوق
+   النوافذ، والنقر من خلال النافذة. للخروج من وضع النقر من خلال اضغط `Ctrl + Alt + H`.
+4. وضع الأوفرلاي: زر `F9` يحوّل اللوحة إلى شريط صغير على يمين أو يسار الشاشة بشفافية
+   62% تقريباً، ويظهر تلقائياً لما تشغّل لعبة وتختفي لما تقفلها. يشتغل فوق الألعاب
+   اللي على وضع Borderless windowed أو Fullscreen windowed. أما Fullscreen exclusive
+   فويندوز يخفي كل النوافذ التانية فوقه، فحوّل اللعبة لـ Borderless windowed.
+5. حرارة كرت الشاشة والهوت سبوت والطاقة وسرعة المروحة وترددات الكرت تأتي من مكتبة AMD
    الخاصة (`amdadlx64.dll`) التي تكون موجودة على الجهاز مع تعريف AMD. البرنامج يحمّلها
    أثناء التشغيل فقط، بدون تثبيت وبدون تعديل التعريف. إذا لم تكن المكتبة موجودة أو لم
    يدعمها الكرت تظهر هذه القيم `--`، والسبب مكتوب في
    `%LOCALAPPDATA%\AMDLiquidHUD\adlx.log`.
-5. حرارة المعالج تظهر دائماً `--` لأن ويندوز لا يعطي البرامج العادية قراءة حرارة
+6. حرارة المعالج تظهر دائماً `--` لأن ويندوز لا يعطي البرامج العادية قراءة حرارة
    المعالج. البرنامج لا يخترع أرقاماً أبداً.
-6. عدّاد الـ FPS يحتاج صلاحية تتبع إطارات من ويندوز. عند أول تشغيل يعرض البرنامج سؤالاً
+7. عدّاد الـ FPS يحتاج صلاحية تتبع إطارات من ويندوز. عند أول تشغيل يعرض البرنامج سؤالاً
    لتشغيله مع بدء ويندوز كمهمة مجدولة بصلاحيات المدير: وافق مرة واحدة، وبعدها يبدأ مع
    ويندوز بدون أي نافذة موافقة. لإلغاء ذلك استخدم `--remove-autostart` أو احذف المهمة
    من Task Scheduler.
-7. رقم الـ FPS يتأخر حوالي ثانية عن اللعبة، لأن ويندوز يسلّم أحداث التتبع مرة كل ثانية.
+8. رقم الـ FPS يتأخر حوالي ثانية عن اللعبة، لأن ويندوز يسلّم أحداث التتبع مرة كل ثانية.
 
 ## Status
 

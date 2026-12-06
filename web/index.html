@@ -139,6 +139,55 @@ body {
   transform: translateZ(0);
 }
 
+/* Appearance options. The frame, panel fill and blur are user choices, so the
+   borderless look is the default rather than something bolted on. */
+
+body[data-frame="hairline"] #overlay {
+  border-color: var(--line);
+}
+
+body[data-frame="glow"] #overlay {
+  border-color: rgba(var(--accent-rgb),.38);
+  box-shadow:
+    0 0 0 1px rgba(var(--accent-rgb),.16),
+    0 18px 54px var(--shadow),
+    0 0 34px rgba(var(--accent-rgb),.24);
+}
+
+body[data-frame="none"] #overlay {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+body[data-bg="solid"] #overlay {
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.05),transparent 40%),
+    var(--panel-strong);
+}
+
+body[data-bg="clear"] #overlay {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body[data-bg="clear"] .ambient {
+  display: none;
+}
+
+body[data-bg="clear"] header,
+body[data-bg="clear"] .metric,
+body[data-bg="clear"] .detail {
+  background: rgba(9,11,16,.44);
+}
+
+body[data-blur="off"] #overlay {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 #overlay::before {
   content: "";
   position: absolute;
@@ -615,6 +664,67 @@ body[data-layout="minimal"] .metric-value {
   line-height: 24px;
 }
 
+/* Layout: game overlay. A narrow strip that sits against a screen edge while a
+   game runs. Rust pins the window to the edge; this only shapes the content. */
+
+body[data-layout="overlay"] #overlay {
+  width: min(238px,100vw);
+  min-width: 186px;
+  border-radius: calc(var(--radius) * var(--scale) * .6);
+}
+
+body[data-layout="overlay"] header {
+  height: 38px;
+  padding: 0 8px 0 10px;
+  gap: 8px;
+}
+
+body[data-layout="overlay"] .brand-copy,
+body[data-layout="overlay"] .source,
+body[data-layout="overlay"] .details,
+body[data-layout="overlay"] .metric-detail {
+  display: none;
+}
+
+body[data-layout="overlay"] #hud {
+  padding: 7px;
+}
+
+body[data-layout="overlay"] .hud-grid {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+body[data-layout="overlay"] .metric {
+  height: 52px;
+  padding: 7px 9px 6px;
+  border-radius: 10px;
+}
+
+body[data-layout="overlay"] .metric-value {
+  margin-top: 4px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+body[data-layout="overlay"] .metric-unit {
+  font-size: 9px;
+}
+
+body[data-layout="overlay"] .progress {
+  right: 9px;
+  bottom: 6px;
+  left: 9px;
+  height: 2px;
+}
+
+body[data-layout="overlay"] .metric::before {
+  width: 70px;
+  height: 70px;
+  top: -34px;
+  right: -30px;
+}
+
 /* Settings */
 
 #settings {
@@ -1031,6 +1141,7 @@ body[data-layout="minimal"] .metric-value {
         <button class="choice active" data-layout="corner">Corner panel</button>
         <button class="choice" data-layout="vertical">Vertical</button>
         <button class="choice" data-layout="minimal">Minimal</button>
+        <button class="choice" data-layout="overlay">Game overlay</button>
       </div>
     </div>
 
@@ -1044,6 +1155,47 @@ body[data-layout="minimal"] .metric-value {
         <button class="theme" title="Toxic" data-theme="toxic" style="--swatch-a:#a4ff4f;--swatch-b:#31e6a1"></button>
         <button class="theme" title="Amber" data-theme="amber" style="--swatch-a:#ffb02e;--swatch-b:#ff6645"></button>
         <button class="theme" title="Monochrome" data-theme="mono" style="--swatch-a:#f4f6fb;--swatch-b:#7e879b"></button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Frame</div>
+
+      <div class="choice-grid" id="frameChoices">
+        <button class="choice active" data-frame="none">None</button>
+        <button class="choice" data-frame="hairline">Hairline</button>
+        <button class="choice" data-frame="glow">Glow</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Background</div>
+
+      <div class="choice-grid" id="backgroundChoices">
+        <button class="choice active" data-background="glass">Glass</button>
+        <button class="choice" data-background="solid">Solid</button>
+        <button class="choice" data-background="clear">Clear</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Backdrop blur</div>
+
+      <div class="toggle-row">
+        <span class="toggle-name">Blur what is behind the panel</span>
+        <label class="switch">
+          <input id="blurToggle" type="checkbox" checked>
+          <span></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Corner radius</div>
+
+      <div class="range-row">
+        <input id="radiusRange" type="range" min="0" max="28" value="22">
+        <output class="range-output" id="radiusOutput">22px</output>
       </div>
     </div>
 
@@ -1063,6 +1215,35 @@ body[data-layout="minimal"] .metric-value {
         <input id="scaleRange" type="range" min="80" max="125" value="100">
         <output class="range-output" id="scaleOutput">100%</output>
       </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Game overlay</div>
+
+      <div class="toggle-row" style="margin-bottom:8px">
+        <span class="toggle-name">Auto overlay when a game starts</span>
+        <label class="switch">
+          <input id="autoOverlay" type="checkbox" checked>
+          <span></span>
+        </label>
+      </div>
+
+      <div class="choice-grid" id="sideChoices">
+        <button class="choice" data-side="left">Left edge</button>
+        <button class="choice active" data-side="right">Right edge</button>
+      </div>
+
+      <div class="range-row" style="margin-top:8px">
+        <input id="overlayOpacityRange" type="range" min="25" max="95" value="62">
+        <output class="range-output" id="overlayOpacityOutput">62%</output>
+      </div>
+
+      <p class="note" style="margin-top:8px">
+        Game overlay picks the "Game overlay" layout: a narrow strip pinned to the
+        chosen screen edge, at its own opacity. F9 switches to it and back. It sits
+        above borderless windowed games; a game in exclusive fullscreen hides every
+        other window, so switch the game to borderless windowed to see it.
+      </p>
     </div>
 
     <div class="settings-section">
@@ -1122,13 +1303,22 @@ body[data-layout="minimal"] .metric-value {
 const DEFAULT_SETTINGS = {
   layout: "corner",
   theme: "crimson",
+  frame: "none",
+  background: "glass",
+  blur: true,
+  radius: 22,
   opacity: 90,
   scale: 100,
+  overlaySide: "right",
+  overlayOpacity: 62,
+  autoOverlay: true,
   pollInterval: 500,
   alwaysOnTop: true,
   clickThrough: false,
   reduceMotion: false
 };
+
+const LAYOUTS = ["bar","corner","vertical","minimal","overlay"];
 
 const THEMES = {
   crimson: {
@@ -1196,6 +1386,7 @@ const DEMO_BASE = {
 --------------------------------------------------------- */
 
 let settings = loadSettings();
+let lastPanelLayout = "corner";
 let readings = { ...DEMO_BASE };
 let smooth = { ...DEMO_BASE };
 let pollTimer = null;
@@ -1580,6 +1771,9 @@ function saveSettings() {
 
 function applySettings() {
   document.body.dataset.layout = settings.layout;
+  document.body.dataset.frame = settings.frame;
+  document.body.dataset.background = settings.background;
+  document.body.dataset.blur = settings.blur ? "on" : "off";
 
   const theme = THEMES[settings.theme] || THEMES.crimson;
   const root = document.documentElement.style;
@@ -1588,7 +1782,11 @@ function applySettings() {
   root.setProperty("--accent-rgb",theme.accentRgb);
   root.setProperty("--accent-two",theme.second);
   root.setProperty("--accent-two-rgb",theme.secondRgb);
-  root.setProperty("--glass-opacity",String(settings.opacity / 100));
+  // The overlay strip is meant to be seen through, so it keeps its own
+  // opacity instead of borrowing the panel's.
+  const opacity = settings.layout === "overlay" ? settings.overlayOpacity : settings.opacity;
+  root.setProperty("--glass-opacity",String(opacity / 100));
+  root.setProperty("--radius",`${settings.radius}px`);
   root.setProperty("--scale",String(settings.scale / 100));
 
   document.body.style.fontSize = `${settings.scale}%`;
@@ -1601,6 +1799,12 @@ function applySettings() {
 
   $("#opacityRange").value = settings.opacity;
   $("#opacityOutput").textContent = `${settings.opacity}%`;
+  $("#overlayOpacityRange").value = settings.overlayOpacity;
+  $("#overlayOpacityOutput").textContent = `${settings.overlayOpacity}%`;
+  $("#radiusRange").value = settings.radius;
+  $("#radiusOutput").textContent = `${settings.radius}px`;
+  $("#blurToggle").checked = settings.blur;
+  $("#autoOverlay").checked = settings.autoOverlay;
   $("#scaleRange").value = settings.scale;
   $("#scaleOutput").textContent = `${settings.scale}%`;
   $("#alwaysOnTop").checked = settings.alwaysOnTop;
@@ -1621,6 +1825,46 @@ function applySettings() {
   $$("#themeChoices .theme").forEach(button => {
     button.classList.toggle("active",button.dataset.theme === settings.theme);
   });
+
+  $$("#frameChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.frame === settings.frame);
+  });
+
+  $$("#backgroundChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.background === settings.background);
+  });
+
+  $$("#sideChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.side === settings.overlaySide);
+  });
+
+  requestFit();
+}
+
+/* The window has to follow the layout: the overlay strip is narrower than the
+   panel and Rust pins it to the chosen screen edge. Debounced so dragging a
+   slider does not fire a fit per pixel. */
+let fitTimer = null;
+
+function requestFit() {
+  if (fitTimer) clearTimeout(fitTimer);
+
+  fitTimer = setTimeout(() => {
+    fitTimer = null;
+
+    const panel = document.querySelector("#overlay");
+    if (!panel) return;
+
+    const box = panel.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+
+    invokeOptional("fit_window",{
+      width: Math.ceil(box.width),
+      height: Math.ceil(box.height),
+      layout: settings.layout,
+      side: settings.overlaySide
+    });
+  },200);
 }
 
 /* ---------------------------------------------------------
@@ -1661,6 +1905,56 @@ $("#themeChoices").addEventListener("click",event => {
   if (!button) return;
 
   settings.theme = button.dataset.theme;
+  saveSettings();
+  applySettings();
+});
+
+$("#frameChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-frame]");
+  if (!button) return;
+
+  settings.frame = button.dataset.frame;
+  saveSettings();
+  applySettings();
+});
+
+$("#backgroundChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-background]");
+  if (!button) return;
+
+  settings.background = button.dataset.background;
+  saveSettings();
+  applySettings();
+});
+
+$("#sideChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-side]");
+  if (!button) return;
+
+  settings.overlaySide = button.dataset.side;
+  saveSettings();
+  applySettings();
+});
+
+$("#autoOverlay").addEventListener("change",event => {
+  settings.autoOverlay = event.target.checked;
+  saveSettings();
+});
+
+$("#blurToggle").addEventListener("change",event => {
+  settings.blur = event.target.checked;
+  saveSettings();
+  applySettings();
+});
+
+$("#radiusRange").addEventListener("input",event => {
+  settings.radius = Number(event.target.value);
+  saveSettings();
+  applySettings();
+});
+
+$("#overlayOpacityRange").addEventListener("input",event => {
+  settings.overlayOpacity = Number(event.target.value);
   saveSettings();
   applySettings();
 });
@@ -1753,13 +2047,33 @@ window.addEventListener("keydown",event => {
     event.preventDefault();
     cycleTheme();
   }
+
+  // F9 jumps straight into the game overlay strip and back out again, which is
+  // the one switch worth having without opening settings mid-game.
+  if (event.key === "F9") {
+    event.preventDefault();
+    toggleOverlayLayout();
+  }
 });
 
-function cycleLayout() {
-  const layouts = ["bar","corner","vertical","minimal"];
-  const current = layouts.indexOf(settings.layout);
+function toggleOverlayLayout() {
+  if (settings.layout === "overlay") {
+    settings.layout = lastPanelLayout;
+    toast("Overlay off");
+  } else {
+    lastPanelLayout = settings.layout;
+    settings.layout = "overlay";
+    toast("Overlay on");
+  }
 
-  settings.layout = layouts[(current + 1) % layouts.length];
+  saveSettings();
+  applySettings();
+}
+
+function cycleLayout() {
+  const current = LAYOUTS.indexOf(settings.layout);
+
+  settings.layout = LAYOUTS[(current + 1) % LAYOUTS.length];
   saveSettings();
   applySettings();
   toast(`Layout: ${settings.layout}`);
@@ -1790,6 +2104,35 @@ function toast(message) {
 
 applySettings();
 startPolling();
+
+/* ---------------------------------------------------------
+   Game detection
+--------------------------------------------------------- */
+
+// Rust watches which window is in front and tells the page when a fullscreen
+// game takes the foreground and when it goes away. Nothing is read from the
+// game itself: only the size and position of the window that has focus.
+function listenForGames() {
+  const events = window.__TAURI__?.event;
+
+  if (!events?.listen) return;
+
+  events.listen("game-activity",event => {
+    if (!settings.autoOverlay) return;
+
+    if (event.payload && settings.layout !== "overlay") {
+      lastPanelLayout = settings.layout;
+      settings.layout = "overlay";
+      applySettings();
+      toast("Game detected. F9 leaves the overlay.");
+    } else if (!event.payload && settings.layout === "overlay") {
+      settings.layout = lastPanelLayout;
+      applySettings();
+    }
+  }).catch(() => {});
+}
+
+listenForGames();
 
 invokeOptional("set_always_on_top",{
   enabled: settings.alwaysOnTop

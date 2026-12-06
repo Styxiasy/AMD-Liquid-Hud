@@ -8,6 +8,7 @@
 mod adlx;
 mod autostart;
 mod fps;
+mod game;
 mod hardware;
 
 use tauri::{WebviewUrl, WebviewWindowBuilder};
@@ -39,11 +40,17 @@ const INIT_SCRIPT: &str = r#"
       if (!panel) return false;
       var box = panel.getBoundingClientRect();
       if (!box.width || !box.height) return false;
+      var side = 'right';
+      try {
+        var saved = JSON.parse(localStorage.getItem('amd-liquid-hud-settings') || '{}');
+        if (saved && saved.overlaySide) side = saved.overlaySide;
+      } catch (error) { /* the page's own default stands */ }
       window.__TAURI__.core
         .invoke('fit_window', {
           width: Math.ceil(box.width),
           height: Math.ceil(box.height),
-          layout: (document.body && document.body.dataset.layout) || 'corner'
+          layout: (document.body && document.body.dataset.layout) || 'corner',
+          side: side
         })
         .catch(function () {});
       return true;
@@ -136,16 +143,55 @@ fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<bool
     Ok(true)
 }
 
-/// Sizes the window to the panel the interface is showing. The interface hides
+/// Sizes the window to the panel the interface is showing, and in the game
+/// overlay layout pins it against the chosen screen edge. The interface hides
 /// its DEMO/USER-MODE badge below a 470 px viewport, so the window never goes
-/// narrower than 480 except in the vertical layout, which hides those elements
-/// by design.
+/// narrower than 480 except in the vertical and overlay layouts, which hide
+/// those elements by design.
 #[tauri::command]
-fn fit_window(window: tauri::WebviewWindow, width: f64, height: f64, layout: String) {
-    let minimum = if layout == "vertical" { 220.0 } else { 480.0 };
-    let target_width = (width.max(minimum) + 16.0).clamp(220.0, 1400.0);
-    let target_height = (height + 16.0).clamp(160.0, 1400.0);
+fn fit_window(
+    window: tauri::WebviewWindow,
+    width: f64,
+    height: f64,
+    layout: String,
+    side: Option<String>,
+) {
+    let overlay = layout == "overlay";
+    let minimum = if layout == "vertical" || overlay { 200.0 } else { 480.0 };
+    // The strip sits on top of a game, so it keeps no transparent margin
+    // around itself: a transparent pixel still takes the mouse.
+    let padding = if overlay { 2.0 } else { 12.0 };
+    let target_width = (width.max(minimum) + padding).clamp(200.0, 1400.0);
+    let target_height = (height + padding).clamp(120.0, 1400.0);
     let _ = window.set_size(tauri::LogicalSize::new(target_width, target_height));
+
+    if overlay {
+        let side = side.unwrap_or_else(|| "right".to_string());
+        pin_to_edge(&window, target_width, target_height, &side);
+    }
+}
+
+/// Puts the overlay strip against a screen edge, vertically centred. It uses
+/// the monitor the window is already on, so a second screen works too.
+fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &str) {
+    let monitor = match window.current_monitor() {
+        Ok(Some(monitor)) => monitor,
+        _ => return,
+    };
+
+    let scale = monitor.scale_factor();
+    let screen = monitor.size().to_logical::<f64>(scale);
+    let origin = monitor.position().to_logical::<f64>(scale);
+    let margin = 10.0;
+
+    let x = if side == "left" {
+        origin.x + margin
+    } else {
+        origin.x + screen.width - width - margin
+    };
+    let y = origin.y + ((screen.height - height) / 2.0).max(0.0);
+
+    let _ = window.set_position(tauri::LogicalPosition::new(x, y));
 }
 
 /* ------------------- click-through escape hatch ------------------- */
@@ -228,7 +274,9 @@ pub fn run() {
                 .transparent(true)
                 .always_on_top(true)
                 .resizable(true)
-                .shadow(true)
+                // No system shadow. With the CSS frame off as well, there is
+                // no line or halo around the window at all.
+                .shadow(false)
                 .center()
                 .visible(false)
                 .initialization_script(INIT_SCRIPT)
@@ -236,6 +284,7 @@ pub fn run() {
 
             window.show()?;
             hotkey::watch(app.handle().clone());
+            game::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -247,6 +296,7 @@ pub fn run() {
         if matches!(event, tauri::RunEvent::Exit) {
             fps::stop();
             adlx::stop();
+            game::stop();
         }
     });
 }
