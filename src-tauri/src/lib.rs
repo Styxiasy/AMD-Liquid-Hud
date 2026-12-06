@@ -50,7 +50,8 @@ const INIT_SCRIPT: &str = r#"
           width: Math.ceil(box.width),
           height: Math.ceil(box.height),
           layout: (document.body && document.body.dataset.layout) || 'corner',
-          side: side
+          side: side,
+          pin: false
         })
         .catch(function () {});
       return true;
@@ -155,6 +156,7 @@ fn fit_window(
     height: f64,
     layout: String,
     side: Option<String>,
+    pin: Option<bool>,
 ) {
     let overlay = layout == "overlay";
     let minimum = if layout == "vertical" || overlay { 200.0 } else { 480.0 };
@@ -165,7 +167,7 @@ fn fit_window(
     let target_height = (height + padding).clamp(120.0, 1400.0);
     let _ = window.set_size(tauri::LogicalSize::new(target_width, target_height));
 
-    if overlay {
+    if overlay && pin.unwrap_or(true) {
         let side = side.unwrap_or_else(|| "right".to_string());
         pin_to_edge(&window, target_width, target_height, &side);
     }

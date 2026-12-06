@@ -725,6 +725,15 @@ body[data-layout="overlay"] .metric::before {
   right: -30px;
 }
 
+body[data-layout="overlay"][data-settings="open"] #overlay {
+  width: min(300px,100vw);
+  min-height: 600px;
+}
+
+body[data-layout="overlay"] #overlay {
+  cursor: grab;
+}
+
 /* Settings */
 
 #settings {
@@ -1845,6 +1854,7 @@ function applySettings() {
    panel and Rust pins it to the chosen screen edge. Debounced so dragging a
    slider does not fire a fit per pixel. */
 let fitTimer = null;
+let lastPinKey = "";
 
 function requestFit() {
   if (fitTimer) clearTimeout(fitTimer);
@@ -1858,11 +1868,18 @@ function requestFit() {
     const box = panel.getBoundingClientRect();
     if (!box.width || !box.height) return;
 
+    // Pin to the edge only when the layout, the edge or the settings drawer
+    // changed. Pinning on every fit would snap a dragged strip back.
+    const key = `${settings.layout}:${settings.overlaySide}:${document.body.dataset.settings}`;
+    const pin = key !== lastPinKey;
+    lastPinKey = key;
+
     invokeOptional("fit_window",{
       width: Math.ceil(box.width),
       height: Math.ceil(box.height),
       layout: settings.layout,
-      side: settings.overlaySide
+      side: settings.overlaySide,
+      pin
     });
   },200);
 }
@@ -1871,12 +1888,33 @@ function requestFit() {
    UI events
 --------------------------------------------------------- */
 
+function setSettingsOpen(open) {
+  $("#settings").classList.toggle("open",open);
+  document.body.dataset.settings = open ? "open" : "closed";
+  requestFit();
+}
+
 $("#settingsButton").addEventListener("click",() => {
-  $("#settings").classList.add("open");
+  setSettingsOpen(true);
 });
 
 $("#closeSettings").addEventListener("click",() => {
-  $("#settings").classList.remove("open");
+  setSettingsOpen(false);
+});
+
+// Right-click anywhere on the panel opens the settings, which matters in the
+// overlay strip where the header is tiny.
+window.addEventListener("contextmenu",event => {
+  event.preventDefault();
+  setSettingsOpen(true);
+});
+
+// In the overlay strip the whole panel is a drag handle, not just the header.
+window.addEventListener("mousedown",event => {
+  if (event.button !== 0 || settings.layout !== "overlay") return;
+  if (event.target.closest("button,input,select,label,#settings")) return;
+
+  invokeOptional("plugin:window|start_dragging");
 });
 
 $("#closeButton").addEventListener("click",async () => {
@@ -1999,7 +2037,7 @@ $("#clickThrough").addEventListener("change",async event => {
   saveSettings();
 
   if (settings.clickThrough) {
-    $("#settings").classList.remove("open");
+    setSettingsOpen(false);
   }
 
   const result = await invokeOptional("set_click_through",{
@@ -2030,7 +2068,7 @@ $("#reduceMotion").addEventListener("change",event => {
 
 window.addEventListener("keydown",event => {
   if (event.key === "Escape") {
-    $("#settings").classList.remove("open");
+    setSettingsOpen(false);
   }
 
   if (event.key === "F10") {
