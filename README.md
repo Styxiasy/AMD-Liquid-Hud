@@ -39,7 +39,7 @@ no AMD SDK linked into the build.
 | GPU power | real, when ADLX is available | ADLX `GPUPower`, watts |
 | Fan speed | real, when ADLX is available | ADLX `GPUFanSpeed`, RPM |
 | GPU clock, VRAM clock | real, when ADLX is available | ADLX `GPUClockSpeed` and `GPUVRAMClockSpeed`, MHz |
-| CPU temperature | `--` | Windows gives ordinary programs no CPU die temperature |
+| CPU temperature | real on AMD Ryzen, when PawnIO is installed and the app runs as administrator; `--` otherwise | AMD Tctl register (SMN 0x59800) read through the PawnIO driver, see below |
 | Game FPS, frame time | real, when the frame counter can start | Event Tracing for Windows: `Microsoft-Windows-DXGI` Present_Start (event 42) and `Microsoft-Windows-D3D9` Present_Start (event 1), counted per process. Without the permission described below it stays `N/A` |
 
 "when ADLX is available" is a real condition, and the section below says what it
@@ -78,6 +78,21 @@ Every attempt and its result is written to
 `%LOCALAPPDATA%\AMDLiquidHUD\adlx.log`, so a dash can be explained afterwards
 instead of guessed at. Whatever happens there, every other reading keeps working
 and the app never breaks because a sensor is missing.
+
+## CPU temperature: PawnIO (optional)
+
+Windows gives ordinary programs no CPU die temperature, so this one value needs a
+driver. The HUD does not ship or install one. If you want the value:
+
+1. Install PawnIO from https://pawnio.eu (a signed kernel driver, UAC prompt).
+2. Run the HUD as administrator (the start-with-Windows task already does).
+
+The HUD then loads the signed `AMDFamily17` module (unmodified, from the
+official PawnIO.Modules release, LGPL 2.1, see `src-tauri/modules/`) and reads
+one fixed register, the Ryzen's current Tctl temperature, once a second. It
+only reads. Without PawnIO, without administrator rights, or on a non-AMD CPU,
+the value stays `--` and every other reading is unaffected. The reason is in
+`%LOCALAPPDATA%\AMDLiquidHUD\cputemp.log`.
 
 ## No driver of its own
 
@@ -145,7 +160,7 @@ there is no title bar and no outline of any kind.
 Settings: the gear button in the header, or right-click anywhere on the panel.
 In the game overlay strip, drag it by its body to move it.
 
-Readings and looks (v2.4.0): switch each reading on or off, pick a font and a custom accent colour, show a last-minute graph on each reading, set the temperature and power levels where a reading turns amber and red, and use the Mini layout for just two numbers in a corner. The Size slider scales text and panel together.
+Readings and looks (v2.5.0): switch each reading on or off, pick a font and a custom accent colour, show a last-minute graph on each reading, set the temperature and power levels where a reading turns amber and red, and use the Mini layout for just two numbers in a corner. The Size slider scales text and panel together.
 
 Styles (Settings > Style): Liquid glass (the original), Terminal, Blueprint, Capsule, Brutal and Carbon. Each changes shapes, type and how the accent is used; the accent colour picker applies to all of them.
 
@@ -186,7 +201,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.4.0_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.5.0_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,
@@ -207,7 +222,7 @@ npm run tauri build
 Output:
 
 - `src-tauri/target/release/amd-liquid-hud.exe`
-- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.4.0_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.5.0_x64-setup.exe`
 
 The same two files are produced by the GitHub Actions workflow on
 `windows-latest` (`.github/workflows/build-windows.yml`) on every push to
@@ -244,9 +259,10 @@ else changes; the app simply runs with the permissions you gave it.
 ## Project layout
 
 ```
-web/index.html              the interface (v2.4.0 adds the appearance options and game overlay)
+web/index.html              the interface (v2.5.0 adds the appearance options and game overlay)
 web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
 src-tauri/src/lib.rs        window commands, click-through, window sizing and edge pinning
+src-tauri/src/cputemp.rs     CPU temperature through PawnIO (optional)
 src-tauri/src/game.rs       fullscreen-game detection for the automatic overlay
 src-tauri/src/hardware.rs   the user-mode sensor layer
 src-tauri/src/adlx.rs       GPU temperature, hotspot, power, fan and clocks via ADLX

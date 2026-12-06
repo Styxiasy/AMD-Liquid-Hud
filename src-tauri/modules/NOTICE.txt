@@ -1,0 +1,8 @@
+AMDFamily17.bin is the signed PawnIO module from the official release
+https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.11 (release_0_2_11.zip),
+licensed under the GNU LGPL 2.1 (see COPYING-LGPL-2.1.txt). It is unmodified.
+sha256 dae74615761b78bdf064dfb3e136252ddcc6fc727d88f14738d0e5800d427a91
+
+It is loaded into the PawnIO driver, which the user installs separately from
+https://pawnio.eu. This program only talks to that driver through its
+DeviceIoControl interface and does not include or redistribute the driver.

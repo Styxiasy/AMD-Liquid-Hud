@@ -7,6 +7,7 @@
 
 mod adlx;
 mod autostart;
+mod cputemp;
 mod fps;
 mod game;
 mod hardware;
@@ -268,6 +269,7 @@ pub fn run() {
     hardware::start();
     fps::start();
     adlx::start();
+    cputemp::start();
 
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -310,6 +312,7 @@ pub fn run() {
             fps::stop();
             adlx::stop();
             game::stop();
+            cputemp::stop();
         }
     });
 }

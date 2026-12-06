@@ -50,6 +50,8 @@ pub struct HardwareStats {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ram_total: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gpu_temperature: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpu_hotspot: Option<f64>,
@@ -85,6 +87,19 @@ pub fn snapshot() -> HardwareStats {
             source: "UNAVAILABLE".to_string(),
             ..Default::default()
         }
+    }
+}
+
+/// The processor name from the registry, for code that has to know the vendor.
+#[allow(dead_code)]
+pub fn cpu_name() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        platform::cpu_name()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
     }
 }
 
@@ -153,6 +168,10 @@ mod platform {
 
     fn names() -> &'static Names {
         NAMES.get_or_init(read_names)
+    }
+
+    pub fn cpu_name() -> Option<String> {
+        names().cpu_name.clone()
     }
 
     fn cpu() -> &'static Mutex<CpuTimes> {
@@ -615,6 +634,7 @@ mod platform {
             cpu_clock,
             ram_used,
             ram_total,
+            cpu_temperature: crate::cputemp::latest().map(round1),
             gpu_temperature: extras.temperature.map(round1),
             gpu_hotspot: extras.hotspot.map(round1),
             gpu_power: extras.power.map(round1),
