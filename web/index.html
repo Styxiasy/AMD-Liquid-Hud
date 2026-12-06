@@ -1154,6 +1154,113 @@ body[data-frame="none"][data-skin] #overlay { box-shadow: none; }
 /* The drawer keeps its own dark surface under every style, so its text must not inherit a light-style colour. */
 body[data-skin] #settings { color: var(--text); }
 body[data-skin] #settings .icon-button { color: var(--text); background: transparent; border: 1px solid var(--line); }
+/* Stage 2.4: visibility, sparklines, alerts, fonts, mini layout */
+.metric-hidden { display: none !important; }
+
+.spark {
+  position: absolute;
+  top: 28px;
+  right: 9px;
+  width: 42%;
+  height: 22px;
+  overflow: visible;
+  pointer-events: none;
+  opacity: .9;
+}
+.spark polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+body[data-sparks="off"] .spark,
+body[data-layout="overlay"] .spark,
+body[data-layout="minimal"] .spark,
+body[data-layout="vertical"] .spark,
+body[data-layout="mini"] .spark { display: none; }
+body[data-layout="bar"] .spark { top: 22px; }
+
+.metric.hot .metric-value { color: var(--warning); }
+.metric.crit .metric-value { color: var(--danger); }
+.metric.crit { border-color: rgba(255,75,95,.55); }
+
+html { --ui-zoom: 1; }
+#overlay { zoom: var(--ui-zoom); }
+
+body[data-font="inter"] { --ui-font: Inter, "Segoe UI", sans-serif; }
+body[data-font="grotesk"] { --ui-font: "Space Grotesk", Inter, sans-serif; }
+body[data-font="mono"] { --ui-font: Consolas, "Cascadia Mono", "Courier New", monospace; }
+body[data-font="system"] { --ui-font: "Segoe UI", system-ui, sans-serif; }
+body[data-font] #overlay :is(.brand-name,.device-name,.metric-label,.metric-value,.metric-unit,.metric-detail,.detail-label,.detail-value,.source) {
+  font-family: var(--ui-font) !important;
+}
+
+body[data-layout="mini"] #overlay {
+  width: auto;
+  min-width: 0;
+  border-radius: calc(var(--radius) * var(--scale) * .6);
+}
+body[data-layout="mini"] header,
+body[data-layout="mini"] .details,
+body[data-layout="mini"] .metric:not([data-mini]) { display: none; }
+body[data-layout="mini"] #hud { padding: 6px; }
+body[data-layout="mini"] .hud-grid {
+  grid-template-columns: repeat(2,auto);
+  gap: 5px;
+}
+body[data-layout="mini"] .metric {
+  width: 86px;
+  height: 46px;
+  padding: 6px 9px;
+  border-radius: 11px;
+}
+body[data-layout="mini"] .metric-status,
+body[data-layout="mini"] .metric-detail,
+body[data-layout="mini"] .progress,
+body[data-layout="mini"] .metric::before { display: none; }
+body[data-layout="mini"] .metric-label { font-size: 8px; }
+body[data-layout="mini"] .metric-value { margin-top: 3px; font-size: 20px; line-height: 1; }
+body[data-layout="mini"] { cursor: grab; }
+body[data-layout="mini"][data-settings="open"] #overlay { width: min(300px,100vw); min-height: 600px; }
+body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { display: none; }
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.field-row input[type="number"],
+.field-row select {
+  width: 84px;
+  padding: 5px 7px;
+  color: var(--text);
+  background: rgba(255,255,255,.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.field-row select option { background: #12141b; color: #f8f9fc; }
+.field-row input[type="color"] {
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.mini-button {
+  padding: 5px 10px;
+  color: var(--text);
+  background: rgba(255,255,255,.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
 </style>
 </head>
 
@@ -1201,7 +1308,7 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
 
   <main id="hud">
     <section class="hud-grid">
-      <article class="metric">
+      <article class="metric" data-metric="gpuLoad">
         <div class="metric-top">
           <span class="metric-label">GPU LOAD</span>
           <span class="metric-status" id="gpuUsageStatus"></span>
@@ -1211,9 +1318,10 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         </div>
         <div class="metric-detail" id="gpuClock">-- MHz</div>
         <div class="progress"><span id="gpuUsageBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
-      <article class="metric">
+      <article class="metric" data-metric="gpuTemp">
         <div class="metric-top">
           <span class="metric-label">GPU TEMP</span>
           <span class="metric-status" id="gpuTempStatus"></span>
@@ -1223,9 +1331,10 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         </div>
         <div class="metric-detail" id="gpuHotspot">Hotspot --°C</div>
         <div class="progress"><span id="gpuTemperatureBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
-      <article class="metric">
+      <article class="metric" data-metric="gpuPower">
         <div class="metric-top">
           <span class="metric-label">GPU POWER</span>
           <span class="metric-status" id="gpuPowerStatus"></span>
@@ -1235,9 +1344,10 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         </div>
         <div class="metric-detail" id="gpuFan">Fan -- RPM</div>
         <div class="progress"><span id="gpuPowerBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
-      <article class="metric">
+      <article class="metric" data-metric="cpuLoad">
         <div class="metric-top">
           <span class="metric-label">CPU LOAD</span>
           <span class="metric-status" id="cpuUsageStatus"></span>
@@ -1247,9 +1357,10 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         </div>
         <div class="metric-detail" id="cpuClock">-- MHz</div>
         <div class="progress"><span id="cpuUsageBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
-      <article class="metric">
+      <article class="metric" data-metric="memory">
         <div class="metric-top">
           <span class="metric-label">MEMORY</span>
           <span class="metric-status" id="memoryStatus"></span>
@@ -1259,9 +1370,10 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         </div>
         <div class="metric-detail" id="memoryTotal">-- GB total</div>
         <div class="progress"><span id="memoryBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
-      <article class="metric">
+      <article class="metric" data-metric="fps">
         <div class="metric-top">
           <span class="metric-label">GAME FPS</span>
           <span class="metric-status" id="fpsStatus"></span>
@@ -1271,6 +1383,7 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         </div>
         <div class="metric-detail" id="frameTime">No game FPS provider</div>
         <div class="progress"><span id="fpsBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
     </section>
 
@@ -1337,6 +1450,7 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         <button class="choice" data-layout="vertical">Vertical</button>
         <button class="choice" data-layout="minimal">Minimal</button>
         <button class="choice" data-layout="overlay">Game overlay</button>
+        <button class="choice" data-layout="mini">Mini (2 numbers)</button>
       </div>
     </div>
 
@@ -1417,10 +1531,10 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
     </div>
 
     <div class="settings-section">
-      <div class="settings-label">Scale</div>
+      <div class="settings-label">Size (scales text and panel)</div>
 
       <div class="range-row">
-        <input id="scaleRange" type="range" min="80" max="125" value="100">
+        <input id="scaleRange" type="range" min="70" max="160" value="100">
         <output class="range-output" id="scaleOutput">100%</output>
       </div>
     </div>
@@ -1452,6 +1566,74 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
         above borderless windowed games; a game in exclusive fullscreen hides every
         other window, so switch the game to borderless windowed to see it.
       </p>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Readings shown</div>
+      <div class="toggle-row">
+        <span class="toggle-name">GPU load</span>
+        <label class="switch"><input type="checkbox" data-show="gpuLoad" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">GPU temperature</span>
+        <label class="switch"><input type="checkbox" data-show="gpuTemp" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">GPU power</span>
+        <label class="switch"><input type="checkbox" data-show="gpuPower" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">CPU load</span>
+        <label class="switch"><input type="checkbox" data-show="cpuLoad" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">RAM</span>
+        <label class="switch"><input type="checkbox" data-show="memory" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">FPS</span>
+        <label class="switch"><input type="checkbox" data-show="fps" checked><span></span></label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Look</div>
+
+      <div class="choice-grid" id="fontChoices">
+        <button class="choice active" data-font="skin">Style default</button>
+        <button class="choice" data-font="inter">Inter</button>
+        <button class="choice" data-font="grotesk">Space Grotesk</button>
+        <button class="choice" data-font="mono">Monospace</button>
+        <button class="choice" data-font="system">System</button>
+      </div>
+
+      <div class="field-row">
+        <span>Custom accent colour</span>
+        <span>
+          <input id="accentPicker" type="color" value="#ff3347">
+          <button class="mini-button" id="accentReset" type="button">Reset</button>
+        </span>
+      </div>
+
+      <div class="toggle-row" style="margin-top:8px">
+        <span class="toggle-name">Last-minute graph on each reading</span>
+        <label class="switch"><input id="sparkToggle" type="checkbox" checked><span></span></label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Warning colours</div>
+      <div class="field-row"><span>Temperature turns amber at (&deg;C)</span><input id="tempWarn" type="number" min="30" max="130" step="1"></div>
+      <div class="field-row"><span>Temperature turns red at (&deg;C)</span><input id="tempDanger" type="number" min="30" max="130" step="1"></div>
+      <div class="field-row"><span>Power turns amber at (W)</span><input id="powerWarn" type="number" min="10" max="800" step="5"></div>
+      <div class="field-row"><span>Power turns red at (W)</span><input id="powerDanger" type="number" min="10" max="800" step="5"></div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Ultra-compact mode</div>
+      <div class="field-row"><span>First number</span><select id="miniA"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="cpuLoad">CPU load</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
+      <div class="field-row"><span>Second number</span><select id="miniB"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="cpuLoad">CPU load</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
+      <p class="note" style="margin-top:8px">Pick the "Mini" layout above. Right-click the corner box to open settings again.</p>
     </div>
 
     <div class="settings-section">
@@ -1521,13 +1703,25 @@ const DEFAULT_SETTINGS = {
   overlaySide: "right",
   overlayOpacity: 62,
   autoOverlay: true,
+  show: { gpuLoad: true,gpuTemp: true,gpuPower: true,cpuLoad: true,memory: true,fps: true },
+  font: "skin",
+  customAccent: "",
+  sparkles: true,
+  tempWarn: 80,
+  tempDanger: 95,
+  powerWarn: 320,
+  powerDanger: 380,
+  miniA: "gpuTemp",
+  miniB: "gpuLoad",
   pollInterval: 500,
   alwaysOnTop: true,
   clickThrough: false,
   reduceMotion: false
 };
 
-const LAYOUTS = ["bar","corner","vertical","minimal","overlay"];
+const LAYOUTS = ["bar","corner","vertical","minimal","overlay","mini"];
+const METRIC_KEYS = ["gpuLoad","gpuTemp","gpuPower","cpuLoad","memory","fps"];
+const FONTS = ["skin","inter","grotesk","mono","system"];
 const SKINS = ["liquid","terminal","blueprint","capsule","brutal","carbon"];
 
 const THEMES = {
@@ -1797,12 +1991,14 @@ function render() {
   setValue("gpuTemperature",gpuTemp,0);
   setText("gpuHotspot", `Hotspot ${format(smooth.gpu_hotspot,0)}°C`);
   setBar("gpuTemperatureBar",percentOf(gpuTemp,110));
-  setHealth("gpuTempStatus",gpuTemp,80,95);
+  setHealth("gpuTempStatus",gpuTemp,settings.tempWarn,settings.tempDanger);
+  setAlert("gpuTemp",gpuTemp,settings.tempWarn,settings.tempDanger);
 
   setValue("gpuPower",gpuPower,0);
   setText("gpuFan", `Fan ${format(smooth.gpu_fan_rpm,0)} RPM`);
   setBar("gpuPowerBar",percentOf(gpuPower,400));
-  setHealth("gpuPowerStatus",gpuPower,320,380);
+  setHealth("gpuPowerStatus",gpuPower,settings.powerWarn,settings.powerDanger);
+  setAlert("gpuPower",gpuPower,settings.powerWarn,settings.powerDanger);
 
   setValue("cpuUsage",cpuUsage,0);
   setText("cpuClock", `${format(smooth.cpu_clock,0)} MHz`);
@@ -1849,6 +2045,76 @@ function render() {
 
   setText("detailFrameTime",frameTime === null ? "-- ms" : `${format(frameTime,1)} ms`);
   setText("pollRate",`${settings.pollInterval} ms`);
+
+  recordHistory({
+    gpuLoad: gpuUsage,
+    gpuTemp: gpuTemp,
+    gpuPower: gpuPower,
+    cpuLoad: cpuUsage,
+    memory: ramPercentage,
+    fps: fps
+  });
+}
+
+/* Last-minute history for the small graphs. A reading that is missing is kept
+   as a gap rather than drawn as zero, so a sensor dropping out is visible. */
+const readingHistory = {};
+
+function recordHistory(values) {
+  const capacity = Math.max(10,Math.ceil(60000 / settings.pollInterval));
+
+  METRIC_KEYS.forEach(key => {
+    const series = readingHistory[key] || (readingHistory[key] = []);
+    const value = values[key];
+    series.push(typeof value === "number" && Number.isFinite(value) ? value : null);
+
+    while (series.length > capacity) series.shift();
+
+    drawSpark(key,series);
+  });
+}
+
+function drawSpark(key,series) {
+  if (!settings.sparkles || !settings.show[key]) return;
+
+  const line = document.querySelector(`.metric[data-metric="${key}"] .spark polyline`);
+  if (!line) return;
+
+  const numbers = series.filter(value => value !== null);
+  if (numbers.length < 2) {
+    line.setAttribute("points","");
+    return;
+  }
+
+  let low = Math.min(...numbers);
+  let high = Math.max(...numbers);
+  // Never stretch a nearly flat line into a mountain range.
+  if (high - low < 5) {
+    const middle = (high + low) / 2;
+    low = middle - 2.5;
+    high = middle + 2.5;
+  }
+
+  const capacity = Math.max(10,Math.ceil(60000 / settings.pollInterval));
+  const offset = capacity - series.length;
+  const points = [];
+
+  series.forEach((value,index) => {
+    if (value === null) return;
+    const x = ((offset + index) / (capacity - 1)) * 100;
+    const y = 22 - ((value - low) / (high - low)) * 20;
+    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  });
+
+  line.setAttribute("points",points.join(" "));
+}
+
+function setAlert(key,value,warning,danger) {
+  const tile = document.querySelector(`.metric[data-metric="${key}"]`);
+  if (!tile) return;
+
+  tile.classList.toggle("crit",value !== null && value >= danger);
+  tile.classList.toggle("hot",value !== null && value >= warning && value < danger);
 }
 
 function renderSourceBadge() {
@@ -1974,6 +2240,10 @@ function loadSettings() {
     saved = {};
   }
 
+  return loadSettingsFrom(saved);
+}
+
+function loadSettingsFrom(saved) {
   const merged = { ...DEFAULT_SETTINGS,...(saved && typeof saved === "object" ? saved : {}) };
 
   // Anything stored by an older build, or edited by hand, is checked before the
@@ -1993,7 +2263,25 @@ function loadSettings() {
   merged.background = choice(merged.background,["glass","solid","clear"],d.background);
   merged.overlaySide = choice(merged.overlaySide,["left","right"],d.overlaySide);
   merged.opacity = number(merged.opacity,45,100,d.opacity);
-  merged.scale = number(merged.scale,80,125,d.scale);
+  merged.scale = number(merged.scale,70,160,d.scale);
+  merged.font = choice(merged.font,FONTS,d.font);
+  merged.miniA = choice(merged.miniA,METRIC_KEYS,d.miniA);
+  merged.miniB = choice(merged.miniB,METRIC_KEYS,d.miniB);
+  merged.customAccent = /^#[0-9a-fA-F]{6}$/.test(merged.customAccent) ? merged.customAccent : "";
+  merged.sparkles = merged.sparkles !== false;
+  merged.show = { ...d.show,...(merged.show && typeof merged.show === "object" ? merged.show : {}) };
+  METRIC_KEYS.forEach(key => { merged.show[key] = merged.show[key] !== false; });
+  // A saved state with every reading off would open an empty panel.
+  if (!METRIC_KEYS.some(key => merged.show[key])) {
+    METRIC_KEYS.forEach(key => { merged.show[key] = true; });
+  }
+  merged.tempWarn = number(merged.tempWarn,30,130,d.tempWarn);
+  merged.tempDanger = number(merged.tempDanger,30,130,d.tempDanger);
+  merged.powerWarn = number(merged.powerWarn,10,800,d.powerWarn);
+  merged.powerDanger = number(merged.powerDanger,10,800,d.powerDanger);
+  // A warning level above the danger level would never show amber.
+  if (merged.tempWarn >= merged.tempDanger) merged.tempWarn = Math.max(30,merged.tempDanger - 1);
+  if (merged.powerWarn >= merged.powerDanger) merged.powerWarn = Math.max(10,merged.powerDanger - 1);
   merged.radius = number(merged.radius,0,28,d.radius);
   merged.overlayOpacity = number(merged.overlayOpacity,25,95,d.overlayOpacity);
   merged.pollInterval = choice(Number(merged.pollInterval),[250,500,1000,2000],d.pollInterval);
@@ -2013,9 +2301,17 @@ function saveSettings() {
   localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(settings));
 }
 
+function hexToRgb(hex) {
+  const value = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : "#ff3347";
+  return [1,3,5].map(index => parseInt(value.slice(index,index + 2),16));
+}
+
 function applySettings() {
   document.body.dataset.layout = settings.layout;
   document.body.dataset.skin = settings.skin;
+  document.body.dataset.font = settings.font === "skin" ? "" : settings.font;
+  if (settings.font === "skin") delete document.body.dataset.font;
+  document.body.dataset.sparks = settings.sparkles ? "on" : "off";
   document.body.dataset.frame = settings.frame;
   document.body.dataset.background = settings.background;
   document.body.dataset.blur = settings.blur ? "on" : "off";
@@ -2029,10 +2325,44 @@ function applySettings() {
   root.setProperty("--accent-two-rgb",theme.secondRgb);
   // The overlay strip is meant to be seen through, so it keeps its own
   // opacity instead of borrowing the panel's.
-  const opacity = settings.layout === "overlay" ? settings.overlayOpacity : settings.opacity;
+  const opacity = (settings.layout === "overlay" || settings.layout === "mini") ? settings.overlayOpacity : settings.opacity;
   root.setProperty("--glass-opacity",String(opacity / 100));
   root.setProperty("--radius",`${settings.radius}px`);
   root.setProperty("--scale",String(settings.scale / 100));
+  root.setProperty("--ui-zoom",String(settings.scale / 100));
+
+  if (settings.customAccent) {
+    const rgb = hexToRgb(settings.customAccent);
+    const lighter = rgb.map(channel => Math.round(channel + (255 - channel) * .28));
+    root.setProperty("--accent",settings.customAccent);
+    root.setProperty("--accent-rgb",rgb.join(","));
+    root.setProperty("--accent-two",`rgb(${lighter.join(",")})`);
+    root.setProperty("--accent-two-rgb",lighter.join(","));
+  }
+
+  METRIC_KEYS.forEach(key => {
+    const tile = document.querySelector(`.metric[data-metric="${key}"]`);
+    if (!tile) return;
+    tile.classList.toggle("metric-hidden",!settings.show[key]);
+    if (key === settings.miniA || key === settings.miniB) {
+      tile.dataset.mini = "1";
+    } else {
+      delete tile.dataset.mini;
+    }
+  });
+
+  $$("[data-show]").forEach(box => { box.checked = settings.show[box.dataset.show]; });
+  $("#sparkToggle").checked = settings.sparkles;
+  $("#accentPicker").value = settings.customAccent || "#ff3347";
+  $("#tempWarn").value = settings.tempWarn;
+  $("#tempDanger").value = settings.tempDanger;
+  $("#powerWarn").value = settings.powerWarn;
+  $("#powerDanger").value = settings.powerDanger;
+  $("#miniA").value = settings.miniA;
+  $("#miniB").value = settings.miniB;
+  $$("#fontChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.font === settings.font);
+  });
 
   document.body.style.fontSize = `${settings.scale}%`;
   document.documentElement.classList.toggle("reduce-motion",settings.reduceMotion);
@@ -2068,7 +2398,7 @@ function applySettings() {
   });
 
   $$("#themeChoices .theme").forEach(button => {
-    button.classList.toggle("active",button.dataset.theme === settings.theme);
+    button.classList.toggle("active",!settings.customAccent && button.dataset.theme === settings.theme);
   });
 
   $$("#skinChoices .choice").forEach(button => {
@@ -2151,7 +2481,7 @@ window.addEventListener("contextmenu",event => {
 
 // In the overlay strip the whole panel is a drag handle, not just the header.
 window.addEventListener("mousedown",event => {
-  if (event.button !== 0 || settings.layout !== "overlay") return;
+  if (event.button !== 0 || (settings.layout !== "overlay" && settings.layout !== "mini")) return;
   if (event.target.closest("button,input,select,label,#settings")) return;
 
   invokeOptional("plugin:window|start_dragging");
@@ -2183,6 +2513,7 @@ $("#themeChoices").addEventListener("click",event => {
   if (!button) return;
 
   settings.theme = button.dataset.theme;
+  settings.customAccent = "";
   saveSettings();
   applySettings();
 });
@@ -2194,6 +2525,73 @@ $("#skinChoices").addEventListener("click",event => {
   settings.skin = button.dataset.skin;
   saveSettings();
   applySettings();
+});
+
+$$("[data-show]").forEach(box => {
+  box.addEventListener("change",() => {
+    const next = { ...settings.show,[box.dataset.show]: box.checked };
+
+    // Hiding every reading would leave an empty panel with no way to tell why.
+    if (!METRIC_KEYS.some(key => next[key])) {
+      box.checked = true;
+      toast("Keep at least one reading on.");
+      return;
+    }
+
+    settings.show = next;
+    saveSettings();
+    applySettings();
+  });
+});
+
+$("#fontChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-font]");
+  if (!button) return;
+
+  settings.font = button.dataset.font;
+  saveSettings();
+  applySettings();
+});
+
+$("#accentPicker").addEventListener("input",event => {
+  settings.customAccent = event.target.value;
+  saveSettings();
+  applySettings();
+});
+
+$("#accentReset").addEventListener("click",() => {
+  settings.customAccent = "";
+  saveSettings();
+  applySettings();
+});
+
+$("#sparkToggle").addEventListener("change",event => {
+  settings.sparkles = event.target.checked;
+  saveSettings();
+  applySettings();
+});
+
+["tempWarn","tempDanger","powerWarn","powerDanger"].forEach(id => {
+  $(`#${id}`).addEventListener("change",event => {
+    const value = Number(event.target.value);
+    if (Number.isFinite(value)) settings[id] = value;
+    // Re-run the same checks the loader applies, then show what was kept.
+    const checked = loadSettingsFrom({ ...settings });
+    settings.tempWarn = checked.tempWarn;
+    settings.tempDanger = checked.tempDanger;
+    settings.powerWarn = checked.powerWarn;
+    settings.powerDanger = checked.powerDanger;
+    saveSettings();
+    applySettings();
+  });
+});
+
+["miniA","miniB"].forEach(id => {
+  $(`#${id}`).addEventListener("change",event => {
+    settings[id] = event.target.value;
+    saveSettings();
+    applySettings();
+  });
 });
 
 $("#frameChoices").addEventListener("click",event => {

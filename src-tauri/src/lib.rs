@@ -158,24 +158,31 @@ fn fit_window(
     side: Option<String>,
     pin: Option<bool>,
 ) {
-    let overlay = layout == "overlay";
-    let minimum = if layout == "vertical" || overlay { 200.0 } else { 480.0 };
+    let overlay = layout == "overlay" || layout == "mini";
+    let top = layout == "mini";
+    let minimum = if layout == "vertical" || layout == "overlay" {
+        200.0
+    } else if top {
+        100.0
+    } else {
+        480.0
+    };
     // The strip sits on top of a game, so it keeps no transparent margin
     // around itself: a transparent pixel still takes the mouse.
     let padding = if overlay { 2.0 } else { 12.0 };
-    let target_width = (width.max(minimum) + padding).clamp(200.0, 1400.0);
+    let target_width = (width.max(minimum) + padding).clamp(100.0, 1400.0);
     let target_height = (height + padding).clamp(120.0, 1400.0);
     let _ = window.set_size(tauri::LogicalSize::new(target_width, target_height));
 
     if overlay && pin.unwrap_or(true) {
         let side = side.unwrap_or_else(|| "right".to_string());
-        pin_to_edge(&window, target_width, target_height, &side);
+        pin_to_edge(&window, target_width, target_height, &side, top);
     }
 }
 
 /// Puts the overlay strip against a screen edge, vertically centred. It uses
 /// the monitor the window is already on, so a second screen works too.
-fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &str) {
+fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &str, top: bool) {
     let monitor = match window.current_monitor() {
         Ok(Some(monitor)) => monitor,
         _ => return,
@@ -191,7 +198,11 @@ fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &st
     } else {
         origin.x + screen.width - width - margin
     };
-    let y = origin.y + ((screen.height - height) / 2.0).max(0.0);
+    let y = if top {
+        origin.y + margin
+    } else {
+        origin.y + ((screen.height - height) / 2.0).max(0.0)
+    };
 
     let _ = window.set_position(tauri::LogicalPosition::new(x, y));
 }
