@@ -1,13 +1,14 @@
 // AMD Liquid HUD - Tauri 2 desktop shell.
 //
-// The front end is the HTML file the user sent, byte-identical, served from
-// ../web. This crate only supplies what the page already expects from a Tauri
-// host: window controls, click-through, and real user-mode hardware readings.
-// Nothing in the page's markup, styling or script is changed.
+// The front end is ../web/index.html, grown from the page the user sent. This
+// crate supplies what the page expects from a Tauri host: window controls,
+// click-through, the global overlay hotkey, the CSV log, the logon task, and
+// real user-mode hardware readings.
 
 mod adlx;
 mod autostart;
 mod cputemp;
+mod csvlog;
 mod fps;
 mod game;
 mod hardware;
@@ -109,7 +110,72 @@ fn get_hardware_stats() -> Result<hardware::HardwareStats, String> {
     if !hardware::is_supported() {
         return Err("User-mode hardware readings are available on Windows only".to_string());
     }
-    Ok(hardware::snapshot())
+    let stats = hardware::snapshot();
+    csvlog::record(&stats);
+    Ok(stats)
+}
+
+/// Turns the CSV log on or off. Returns the file path while it is on, or an
+/// empty string when it is off, so the page always gets a non-null answer.
+#[tauri::command]
+fn set_csv_log(enabled: bool) -> Result<String, String> {
+    csvlog::set(enabled).map(|path| path.unwrap_or_default())
+}
+
+#[tauri::command]
+fn csv_log_path() -> String {
+    csvlog::path().unwrap_or_default()
+}
+
+/// Whether the logon task exists.
+#[tauri::command]
+fn autostart_status() -> bool {
+    autostart::is_registered()
+}
+
+/// Creates or removes the logon task. The task needs administrator rights, so
+/// when this copy is not elevated Windows shows its own approval prompt for an
+/// elevated copy that does the work. The page asks again for the status after.
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<String, String> {
+    #[cfg(target_os = "windows")]
+    {
+        if !enabled && !autostart::is_registered() {
+            return Ok("done".to_string());
+        }
+        let direct = if enabled { autostart::register() } else { autostart::remove() };
+        if direct.is_ok() {
+            return Ok("done".to_string());
+        }
+        let flag = if enabled { "--register-autostart" } else { "--remove-autostart" };
+        if autostart::relaunch_elevated(flag) {
+            Ok("asked".to_string())
+        } else {
+            Err("Windows did not open its approval prompt.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = enabled;
+        Err("Start with Windows is a Windows feature.".to_string())
+    }
+}
+
+/// Chooses the global key that toggles the overlay strip. A bare key must be a
+/// function key, so a letter or digit can never fire while typing or gaming.
+#[tauri::command]
+fn set_hotkey(vk: u32, ctrl: bool, alt: bool, shift: bool) -> Result<bool, String> {
+    let is_function_key = (0x70..=0x87).contains(&vk);
+    let is_modifier = matches!(vk, 0x10..=0x12 | 0x5B | 0x5C | 0xA0..=0xA5);
+    if !(0x08..=0xFE).contains(&vk) || is_modifier {
+        return Err("That key cannot be used.".to_string());
+    }
+    if !(ctrl || alt || shift) && !is_function_key {
+        return Err("Use a function key, or hold Ctrl, Alt or Shift with the key.".to_string());
+    }
+    let mods = (ctrl as u32) | ((alt as u32) << 1) | ((shift as u32) << 2);
+    hotkey::set_toggle(vk, mods);
+    Ok(true)
 }
 
 // Each of these returns a value, not `()`. The page treats a null reply as
@@ -212,13 +278,45 @@ fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &st
 
 #[cfg(target_os = "windows")]
 mod hotkey {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::thread;
     use std::time::Duration;
     use tauri::Manager;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU};
 
     static CLICK_THROUGH: AtomicBool = AtomicBool::new(false);
+    static TOGGLE_VK: AtomicU32 = AtomicU32::new(0x78); // F9
+    static TOGGLE_MODS: AtomicU32 = AtomicU32::new(0);
+
+    pub fn set_toggle(vk: u32, mods: u32) {
+        TOGGLE_VK.store(vk, Ordering::Relaxed);
+        TOGGLE_MODS.store(mods, Ordering::Relaxed);
+    }
+
+    /// Polls the chosen toggle key and tells the page when it is pressed. The key
+    /// is only watched, never swallowed, so a game still receives it. The page's
+    /// own key handler cannot do this: a game in front has the keyboard focus.
+    pub fn watch_toggle(app: tauri::AppHandle) {
+        use tauri::Emitter;
+        use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
+        thread::spawn(move || {
+            let mut was_down = false;
+            loop {
+                thread::sleep(Duration::from_millis(40));
+                let vk = TOGGLE_VK.load(Ordering::Relaxed) as i32;
+                let mods = TOGGLE_MODS.load(Ordering::Relaxed);
+                let down = |key: i32| unsafe { GetAsyncKeyState(key) < 0 };
+                let down_now = down(vk)
+                    && down(VK_CONTROL.0 as i32) == (mods & 1 != 0)
+                    && down(VK_MENU.0 as i32) == (mods & 2 != 0)
+                    && down(VK_SHIFT.0 as i32) == (mods & 4 != 0);
+                if down_now && !was_down {
+                    let _ = app.emit("hotkey-toggle", true);
+                }
+                was_down = down_now;
+            }
+        });
+    }
 
     pub fn set_click_through(enabled: bool) {
         CLICK_THROUGH.store(enabled, Ordering::Relaxed);
@@ -249,6 +347,8 @@ mod hotkey {
 
 #[cfg(not(target_os = "windows"))]
 mod hotkey {
+    pub fn set_toggle(_vk: u32, _mods: u32) {}
+    pub fn watch_toggle(_app: tauri::AppHandle) {}
     pub fn set_click_through(_enabled: bool) {}
     pub fn watch(_app: tauri::AppHandle) {}
 }
@@ -278,7 +378,12 @@ pub fn run() {
             minimize_overlay,
             set_always_on_top,
             set_click_through,
-            fit_window
+            fit_window,
+            set_csv_log,
+            csv_log_path,
+            autostart_status,
+            set_autostart,
+            set_hotkey
         ])
         .setup(|app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -299,6 +404,7 @@ pub fn run() {
 
             window.show()?;
             hotkey::watch(app.handle().clone());
+            hotkey::watch_toggle(app.handle().clone());
             game::watch(app.handle().clone());
             Ok(())
         })

@@ -164,8 +164,23 @@ Readings and looks (v2.5.0): switch each reading on or off, pick a font and a cu
 
 Styles (Settings > Style): Liquid glass (the original), Terminal, Blueprint, Capsule, Brutal and Carbon. Each changes shapes, type and how the accent is used; the accent colour picker applies to all of them.
 
-Keys: `F9` game overlay on and off, `F10` click-through, `F11` next layout,
-`F12` next theme.
+Keys: `F9` game overlay on and off (changeable under **System**, and it works
+while a game is in front), `F10` click-through, `F11` next layout, `F12` next
+theme.
+
+System (v2.6.0): **Start with Windows** creates or removes the logon task - it
+asks Windows for administrator approval, because the task runs elevated.
+**Overlay hotkey** records any key combination; a bare key must be a function
+key, so a letter never fires while typing or gaming. **Log every reading to a
+CSV file** appends one row per refresh to
+`%LOCALAPPDATA%\AMDLiquidHUD\logs\readings-<date>.csv`, empty cell for a
+missing value, stops at 200 MB.
+
+Per-game profiles (v2.6.0): type the game's program name (`game.exe`, the
+window title is not enough), press **Save look**, and the current layout,
+style, colours and readings are stored for that game. It switches on when that
+program is the fullscreen window in front and back to the usual look when it
+closes. Edits made while a profile is active belong to the profile.
 
 ## Game overlay
 
@@ -201,7 +216,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.5.0_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.6.0_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,
@@ -259,10 +274,12 @@ else changes; the app simply runs with the permissions you gave it.
 ## Project layout
 
 ```
-web/index.html              the interface (v2.5.0 adds the appearance options and game overlay)
+web/index.html              the interface (v2.6.0 adds System settings and per-game profiles)
 web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
 src-tauri/src/lib.rs        window commands, click-through, window sizing and edge pinning
 src-tauri/src/cputemp.rs     CPU temperature through PawnIO (optional)
+src-tauri/src/csvlog.rs      the optional CSV log
+src-tauri/src/game.rs        fullscreen game detection and the program name
 src-tauri/src/game.rs       fullscreen-game detection for the automatic overlay
 src-tauri/src/hardware.rs   the user-mode sensor layer
 src-tauri/src/adlx.rs       GPU temperature, hotspot, power, fan and clocks via ADLX

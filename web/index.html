@@ -1226,6 +1226,9 @@ body[data-layout="mini"] { cursor: grab; }
 body[data-layout="mini"][data-settings="open"] #overlay { width: min(300px,100vw); min-height: 600px; }
 body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { display: none; }
 
+/* Every layout needs room for the drawer, which has many sections. */
+body[data-settings="open"] #overlay { min-height: 640px; }
+
 .field-row {
   display: flex;
   align-items: center;
@@ -1562,7 +1565,7 @@ body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { displa
 
       <p class="note" style="margin-top:8px">
         Game overlay picks the "Game overlay" layout: a narrow strip pinned to the
-        chosen screen edge, at its own opacity. F9 switches to it and back. It sits
+        chosen screen edge, at its own opacity. The overlay hotkey (F9 by default, changeable under System) switches to it and back. It sits
         above borderless windowed games; a game in exclusive fullscreen hides every
         other window, so switch the game to borderless windowed to see it.
       </p>
@@ -1634,6 +1637,36 @@ body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { displa
       <div class="field-row"><span>First number</span><select id="miniA"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="cpuLoad">CPU load</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
       <div class="field-row"><span>Second number</span><select id="miniB"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="cpuLoad">CPU load</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
       <p class="note" style="margin-top:8px">Pick the "Mini" layout above. Right-click the corner box to open settings again.</p>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">System</div>
+
+      <div class="toggle-row">
+        <span class="toggle-name">Start with Windows</span>
+        <label class="switch"><input id="autostartToggle" type="checkbox"><span></span></label>
+      </div>
+
+      <div class="field-row">
+        <span>Overlay hotkey (works inside games)</span>
+        <button class="mini-button" id="hotkeyButton" type="button">F9</button>
+      </div>
+
+      <div class="toggle-row" style="margin-top:8px">
+        <span class="toggle-name">Log every reading to a CSV file</span>
+        <label class="switch"><input id="csvToggle" type="checkbox"><span></span></label>
+      </div>
+      <p class="note" id="csvPath" style="margin-top:6px"></p>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Per-game profiles</div>
+      <div class="field-row">
+        <input id="profileExe" type="text" placeholder="game.exe" maxlength="64" style="flex:1;min-width:0;padding:5px 7px;color:var(--text);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px">
+        <button class="mini-button" id="profileSave" type="button">Save look</button>
+      </div>
+      <p class="note" id="profileNote" style="margin-top:6px">A profile stores the current layout, style, colours and readings for one game. It switches on when that game is in front and off when it closes.</p>
+      <div id="profileList"></div>
     </div>
 
     <div class="settings-section">
@@ -1713,6 +1746,9 @@ const DEFAULT_SETTINGS = {
   powerDanger: 380,
   miniA: "gpuTemp",
   miniB: "gpuLoad",
+  hotkey: { code: "F9",vk: 120,ctrl: false,alt: false,shift: false },
+  csvLog: false,
+  profiles: {},
   pollInterval: 500,
   alwaysOnTop: true,
   clickThrough: false,
@@ -1722,6 +1758,9 @@ const DEFAULT_SETTINGS = {
 const LAYOUTS = ["bar","corner","vertical","minimal","overlay","mini"];
 const METRIC_KEYS = ["gpuLoad","gpuTemp","gpuPower","cpuLoad","memory","fps"];
 const FONTS = ["skin","inter","grotesk","mono","system"];
+// Settings a per-game profile may carry. Everything else stays global.
+const PROFILE_KEYS = ["layout","skin","theme","customAccent","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","overlaySide","miniA","miniB"];
+const EXE_PATTERN = /^[a-z0-9][a-z0-9 ._()\-]{0,62}\.exe$/;
 const SKINS = ["liquid","terminal","blueprint","capsule","brutal","carbon"];
 
 const THEMES = {
@@ -2269,6 +2308,25 @@ function loadSettingsFrom(saved) {
   merged.miniB = choice(merged.miniB,METRIC_KEYS,d.miniB);
   merged.customAccent = /^#[0-9a-fA-F]{6}$/.test(merged.customAccent) ? merged.customAccent : "";
   merged.sparkles = merged.sparkles !== false;
+  merged.csvLog = merged.csvLog === true;
+
+  const hk = merged.hotkey && typeof merged.hotkey === "object" ? merged.hotkey : {};
+  merged.hotkey = Number.isInteger(hk.vk) && hk.vk >= 8 && hk.vk <= 254 && typeof hk.code === "string"
+    ? { code: hk.code.slice(0,20),vk: hk.vk,ctrl: hk.ctrl === true,alt: hk.alt === true,shift: hk.shift === true }
+    : { ...d.hotkey };
+
+  // Profiles come from storage, so keep only well-formed entries with known keys.
+  const cleanProfiles = {};
+  if (merged.profiles && typeof merged.profiles === "object") {
+    Object.keys(merged.profiles).slice(0,50).forEach(exe => {
+      const entry = merged.profiles[exe];
+      if (!EXE_PATTERN.test(exe) || !entry || typeof entry !== "object") return;
+      const kept = {};
+      PROFILE_KEYS.forEach(key => { if (key in entry) kept[key] = entry[key]; });
+      cleanProfiles[exe] = kept;
+    });
+  }
+  merged.profiles = cleanProfiles;
   merged.show = { ...d.show,...(merged.show && typeof merged.show === "object" ? merged.show : {}) };
   METRIC_KEYS.forEach(key => { merged.show[key] = merged.show[key] !== false; });
   // A saved state with every reading off would open an empty panel.
@@ -2297,8 +2355,33 @@ function loadSettingsFrom(saved) {
   return merged;
 }
 
+// While a game profile is active, edits belong to that profile. The look the
+// user had before the game started is what gets stored as the global look, so
+// a profile never leaks into it.
+let activeProfile = null;
+let baseLook = null;
+
+function pickLook(source) {
+  const look = {};
+  PROFILE_KEYS.forEach(key => {
+    look[key] = key === "show" ? { ...source.show } : source[key];
+  });
+  return look;
+}
+
 function saveSettings() {
-  localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(settings));
+  let toStore = settings;
+
+  if (activeProfile && baseLook) {
+    settings.profiles[activeProfile] = pickLook(settings);
+    toStore = { ...settings,...baseLook };
+  }
+
+  try {
+    localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(toStore));
+  } catch {
+    // Storage full or blocked: the settings still apply for this session.
+  }
 }
 
 function hexToRgb(hex) {
@@ -2733,9 +2816,12 @@ window.addEventListener("keydown",event => {
     cycleTheme();
   }
 
-  // F9 jumps straight into the game overlay strip and back out again, which is
-  // the one switch worth having without opening settings mid-game.
-  if (event.key === "F9") {
+  // In the desktop app the overlay hotkey is global and handled in Rust, so a
+  // game in front still receives it. This copy only serves the browser preview.
+  if (!getInvoke() && event.code === settings.hotkey.code
+      && event.ctrlKey === settings.hotkey.ctrl
+      && event.altKey === settings.hotkey.alt
+      && event.shiftKey === settings.hotkey.shift) {
     event.preventDefault();
     toggleOverlayLayout();
   }
@@ -2799,31 +2885,267 @@ startPolling();
 // Rust watches which window is in front and tells the page when a fullscreen
 // game takes the foreground and when it goes away. Nothing is read from the
 // game itself: only the size and position of the window that has focus.
+function hotkeyLabel(hotkey) {
+  const parts = [];
+  if (hotkey.ctrl) parts.push("Ctrl");
+  if (hotkey.alt) parts.push("Alt");
+  if (hotkey.shift) parts.push("Shift");
+  parts.push(hotkey.code.replace(/^Key/,"").replace(/^Digit/,"").replace(/^Numpad/,"Num "));
+  return parts.join("+");
+}
+
+let currentGame = "";
+
+function applyProfile(exe) {
+  const profile = settings.profiles[exe];
+  if (!profile) return false;
+
+  if (!activeProfile) baseLook = pickLook(settings);
+  activeProfile = exe;
+  autoSwitched = false;
+  // Run the stored values through the same checks as the saved settings.
+  const checked = loadSettingsFrom({ ...settings,...profile });
+  const merged = { ...settings };
+  PROFILE_KEYS.forEach(key => { merged[key] = checked[key]; });
+  settings = merged;
+  applySettings();
+  toast(`Profile: ${exe}`);
+  return true;
+}
+
+function leaveProfile() {
+  if (!activeProfile) return;
+
+  const restored = baseLook;
+  activeProfile = null;
+  baseLook = null;
+  if (restored) settings = { ...settings,...restored };
+  applySettings();
+}
+
 function listenForGames() {
   const events = window.__TAURI__?.event;
 
   if (!events?.listen) return;
 
   events.listen("game-activity",event => {
+    const payload = event.payload || {};
+    const active = payload.active === true;
+    const exe = typeof payload.exe === "string" ? payload.exe : "";
+
+    if (active && exe) {
+      currentGame = exe;
+      $("#profileExe").value = $("#profileExe").value || exe;
+    }
+
+    if (active) {
+      if (activeProfile && activeProfile !== exe) leaveProfile();
+      if (exe && applyProfile(exe)) return;
+    } else if (activeProfile) {
+      leaveProfile();
+      return;
+    }
+
     if (!settings.autoOverlay) return;
 
-    if (event.payload && settings.layout !== "overlay") {
+    if (active && settings.layout !== "overlay") {
       lastPanelLayout = settings.layout;
       settings.layout = "overlay";
       autoSwitched = true;
       applySettings();
-      toast("Game detected. F9 leaves the overlay.");
-    } else if (!event.payload && settings.layout === "overlay" && autoSwitched) {
+      toast(`Game detected. ${hotkeyLabel(settings.hotkey)} leaves the overlay.`);
+    } else if (!active && settings.layout === "overlay" && autoSwitched) {
       // Only undo a switch the page made itself. An overlay the user chose with
-      // F9 stays until they leave it.
+      // the hotkey stays until they leave it.
       settings.layout = lastPanelLayout;
       autoSwitched = false;
       applySettings();
     }
   }).catch(() => {});
+
+  events.listen("hotkey-toggle",() => {
+    toggleOverlayLayout();
+  }).catch(() => {});
 }
 
 listenForGames();
+
+/* ---------------------------------------------------------
+   System settings: hotkey, CSV log, start with Windows, profiles
+--------------------------------------------------------- */
+
+const VK_BY_CODE = (() => {
+  const map = { Insert: 45,Delete: 46,Home: 36,End: 35,PageUp: 33,PageDown: 34,
+    Backspace: 8,Tab: 9,Enter: 13,Space: 32,ArrowLeft: 37,ArrowUp: 38,
+    ArrowRight: 39,ArrowDown: 40,Backquote: 192,Minus: 189,Equal: 187 };
+  for (let i = 0; i < 26; i++) map["Key" + String.fromCharCode(65 + i)] = 65 + i;
+  for (let i = 0; i < 10; i++) { map["Digit" + i] = 48 + i; map["Numpad" + i] = 96 + i; }
+  for (let i = 1; i <= 24; i++) map["F" + i] = 111 + i;
+  return map;
+})();
+
+function refreshHotkeyButton(text) {
+  $("#hotkeyButton").textContent = text || hotkeyLabel(settings.hotkey);
+}
+
+async function sendHotkey() {
+  const h = settings.hotkey;
+  const result = await invokeOptional("set_hotkey",{ vk: h.vk,ctrl: h.ctrl,alt: h.alt,shift: h.shift });
+  return result;
+}
+
+let capturingHotkey = false;
+
+$("#hotkeyButton").addEventListener("click",() => {
+  capturingHotkey = true;
+  refreshHotkeyButton("Press keys...");
+});
+
+window.addEventListener("keydown",async event => {
+  if (!capturingHotkey) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  if (event.code === "Escape") {
+    capturingHotkey = false;
+    refreshHotkeyButton();
+    return;
+  }
+
+  // Wait for the real key, not the modifier that comes first.
+  if (/^(Control|Alt|Shift|Meta)(Left|Right)$/.test(event.code)) return;
+
+  const vk = VK_BY_CODE[event.code];
+  capturingHotkey = false;
+
+  if (!vk) {
+    toast("That key is not supported.");
+    refreshHotkeyButton();
+    return;
+  }
+
+  const previous = settings.hotkey;
+  settings.hotkey = { code: event.code,vk,ctrl: event.ctrlKey,alt: event.altKey,shift: event.shiftKey };
+
+  if (getInvoke()) {
+    try {
+      await getInvoke()("set_hotkey",{ vk,ctrl: event.ctrlKey,alt: event.altKey,shift: event.shiftKey });
+    } catch (error) {
+      settings.hotkey = previous;
+      toast(String(error));
+      refreshHotkeyButton();
+      return;
+    }
+  }
+
+  saveSettings();
+  refreshHotkeyButton();
+  toast(`Overlay hotkey: ${hotkeyLabel(settings.hotkey)}`);
+},true);
+
+async function refreshAutostart() {
+  const result = await invokeOptional("autostart_status");
+  $("#autostartToggle").checked = result === true;
+}
+
+$("#autostartToggle").addEventListener("change",async event => {
+  const wanted = event.target.checked;
+
+  if (!getInvoke()) {
+    event.target.checked = false;
+    toast("Start with Windows needs the desktop app.");
+    return;
+  }
+
+  try {
+    const outcome = await getInvoke()("set_autostart",{ enabled: wanted });
+    if (outcome === "asked") toast("Approve the Windows prompt to finish.");
+  } catch (error) {
+    toast(String(error));
+  }
+
+  // The elevated copy does the work after the prompt, so check a few times.
+  [1500,5000,12000].forEach(delay => setTimeout(refreshAutostart,delay));
+});
+
+async function applyCsvLog(enabled) {
+  if (!getInvoke()) {
+    $("#csvToggle").checked = false;
+    $("#csvPath").textContent = enabled ? "CSV logging needs the desktop app." : "";
+    return;
+  }
+
+  try {
+    const path = await getInvoke()("set_csv_log",{ enabled });
+    $("#csvToggle").checked = enabled && !!path;
+    $("#csvPath").textContent = path ? `Logging to ${path}` : "";
+    settings.csvLog = enabled && !!path;
+  } catch (error) {
+    $("#csvToggle").checked = false;
+    $("#csvPath").textContent = `Logging is off: ${error}`;
+    settings.csvLog = false;
+  }
+
+  saveSettings();
+}
+
+$("#csvToggle").addEventListener("change",event => applyCsvLog(event.target.checked));
+
+function renderProfiles() {
+  const list = $("#profileList");
+  list.textContent = "";
+
+  Object.keys(settings.profiles).sort().forEach(exe => {
+    const row = document.createElement("div");
+    row.className = "field-row";
+
+    const name = document.createElement("span");
+    name.textContent = exe + (activeProfile === exe ? " (active)" : "");
+
+    const remove = document.createElement("button");
+    remove.className = "mini-button";
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.addEventListener("click",() => {
+      if (activeProfile === exe) leaveProfile();
+      delete settings.profiles[exe];
+      saveSettings();
+      renderProfiles();
+    });
+
+    row.append(name,remove);
+    list.appendChild(row);
+  });
+}
+
+$("#profileSave").addEventListener("click",() => {
+  const exe = $("#profileExe").value.trim().toLowerCase();
+
+  if (!EXE_PATTERN.test(exe)) {
+    toast("Type the game's program name, like game.exe.");
+    return;
+  }
+
+  if (!settings.profiles[exe] && Object.keys(settings.profiles).length >= 50) {
+    toast("That is the limit of 50 profiles.");
+    return;
+  }
+
+  settings.profiles[exe] = pickLook(settings);
+  saveSettings();
+  renderProfiles();
+  toast(`Saved the current look for ${exe}`);
+});
+
+refreshHotkeyButton();
+renderProfiles();
+
+if (getInvoke()) {
+  sendHotkey();
+  refreshAutostart();
+  if (settings.csvLog) applyCsvLog(true);
+}
 
 invokeOptional("set_always_on_top",{
   enabled: settings.alwaysOnTop

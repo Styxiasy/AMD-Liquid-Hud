@@ -67,6 +67,20 @@ pub fn remove() -> Result<(), String> {
     }
 }
 
+/// Starts an elevated copy of this program with one switch, which makes
+/// Windows show its approval prompt. Returns false if the prompt could not open.
+pub fn relaunch_elevated(argument: &str) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        platform::relaunch_elevated(argument)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = argument;
+        false
+    }
+}
+
 /// Handles the command line switches. Returns true when the process has done
 /// its work and should exit without starting the interface.
 pub fn handle_command_line() -> bool {

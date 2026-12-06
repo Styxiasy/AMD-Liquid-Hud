@@ -12,27 +12,68 @@ mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
     use std::time::Duration;
+    use serde::Serialize;
     use tauri::{Emitter, Manager};
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowLongW, GetWindowRect, IsWindowVisible, GWL_EXSTYLE,
-        WS_EX_TOOLWINDOW,
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
+        IsWindowVisible, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
+    };
+
+    #[derive(Clone, Serialize, PartialEq)]
+    struct Activity {
+        active: bool,
+        exe: Option<String>,
+    }
+
+    /// File name of the program that owns a window, lower-cased. Asking for a
+    /// limited query right is enough and works for elevated games too.
+    unsafe fn program_name(window: windows::Win32::Foundation::HWND) -> Option<String> {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(window, Some(&mut pid as *mut u32));
+        if pid == 0 {
+            return None;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buffer = vec![0u16; 1024];
+        let mut length = buffer.len() as u32;
+        let result = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut length,
+        );
+        let _ = CloseHandle(process);
+        result.ok()?;
+        let path = String::from_utf16_lossy(&buffer[..(length as usize).min(buffer.len())]);
+        let name = path.rsplit(['\\', '/']).next()?.trim().to_ascii_lowercase();
+        if name.is_empty() {
+            None
+        } else {
+            Some(name)
+        }
+    }
 
     static RUNNING: AtomicBool = AtomicBool::new(true);
 
     /// Some(true)/Some(false) when the answer is clear, None when the HUD
     /// itself has the focus: clicking or dragging the strip must not read as
     /// "the game ended", so the previous answer stands.
-    fn fullscreen_in_front(app: &tauri::AppHandle) -> Option<bool> {
+    fn fullscreen_in_front(app: &tauri::AppHandle) -> Option<Activity> {
         unsafe {
             let foreground = GetForegroundWindow();
 
             if foreground.0.is_null() {
-                return Some(false);
+                return Some(Activity { active: false, exe: None });
             }
 
             // The HUD itself is never a game.
@@ -45,25 +86,25 @@ mod imp {
             }
 
             if !IsWindowVisible(foreground).as_bool() {
-                return Some(false);
+                return Some(Activity { active: false, exe: None });
             }
 
             // Palettes and other tool windows are never games.
             let style = GetWindowLongW(foreground, GWL_EXSTYLE) as u32;
             if style & WS_EX_TOOLWINDOW.0 != 0 {
-                return Some(false);
+                return Some(Activity { active: false, exe: None });
             }
 
             let mut rect = RECT::default();
             if GetWindowRect(foreground, &mut rect).is_err() {
-                return Some(false);
+                return Some(Activity { active: false, exe: None });
             }
 
             let width = rect.right - rect.left;
             let height = rect.bottom - rect.top;
 
             if width < 640 || height < 360 {
-                return Some(false);
+                return Some(Activity { active: false, exe: None });
             }
 
             let monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
@@ -73,7 +114,7 @@ mod imp {
             };
 
             if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return Some(false);
+                return Some(Activity { active: false, exe: None });
             }
 
             let screen_width = info.rcMonitor.right - info.rcMonitor.left;
@@ -86,24 +127,28 @@ mod imp {
             let at_origin = (rect.left - info.rcMonitor.left).abs() <= 2
                 && (rect.top - info.rcMonitor.top).abs() <= 2;
 
-            Some(covers && at_origin)
+            let active = covers && at_origin;
+            Some(Activity {
+                active,
+                exe: if active { program_name(foreground) } else { None },
+            })
         }
     }
 
     pub fn watch(app: tauri::AppHandle) {
         thread::spawn(move || {
-            let mut was_fullscreen = false;
+            let mut was = Activity { active: false, exe: None };
 
             while RUNNING.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(2500));
 
-                let Some(fullscreen) = fullscreen_in_front(&app) else {
+                let Some(now) = fullscreen_in_front(&app) else {
                     continue;
                 };
 
-                if fullscreen != was_fullscreen {
-                    was_fullscreen = fullscreen;
-                    let _ = app.emit("game-activity", fullscreen);
+                if now != was {
+                    was = now.clone();
+                    let _ = app.emit("game-activity", now);
                 }
             }
         });
