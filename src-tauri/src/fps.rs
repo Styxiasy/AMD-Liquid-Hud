@@ -235,6 +235,11 @@ mod platform {
         };
         let span = freq() * WINDOW_MILLIS as i64 / 1000;
 
+        // Short-lived processes come and go; do not let their counters pile up.
+        if tracker.windows.len() > 64 {
+            tracker.windows.retain(|key, _| *key == pid);
+        }
+
         let window = tracker.windows.entry(pid).or_insert(Window {
             start_ticks: ticks,
             frames: 0,

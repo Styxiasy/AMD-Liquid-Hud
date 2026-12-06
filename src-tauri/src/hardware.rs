@@ -247,6 +247,10 @@ mod platform {
         }
         let mut buffer = [0u8; 8];
         let wanted = size.min(8);
+        // The size passed in is the capacity of the buffer. It must be the
+        // 8 bytes we own, not the value's full size, or a longer value would
+        // be written past the end of the buffer.
+        size = wanted;
         let (status, _) = query_raw(key, name, Some(buffer.as_mut_ptr()), Some(&mut size));
         if status != ERROR_SUCCESS {
             return None;

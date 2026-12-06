@@ -145,6 +145,8 @@ there is no title bar and no outline of any kind.
 Settings: the gear button in the header, or right-click anywhere on the panel.
 In the game overlay strip, drag it by its body to move it.
 
+Styles (Settings > Style): Liquid glass (the original), Terminal, Blueprint, Capsule, Brutal and Carbon. Each changes shapes, type and how the accent is used; the accent colour picker applies to all of them.
+
 Keys: `F9` game overlay on and off, `F10` click-through, `F11` next layout,
 `F12` next theme.
 
@@ -182,7 +184,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.2.1_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.3.0_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,
@@ -203,7 +205,7 @@ npm run tauri build
 Output:
 
 - `src-tauri/target/release/amd-liquid-hud.exe`
-- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.2.1_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.3.0_x64-setup.exe`
 
 The same two files are produced by the GitHub Actions workflow on
 `windows-latest` (`.github/workflows/build-windows.yml`) on every push to
@@ -240,7 +242,7 @@ else changes; the app simply runs with the permissions you gave it.
 ## Project layout
 
 ```
-web/index.html              the interface (v2.2.1 adds the appearance options and game overlay)
+web/index.html              the interface (v2.3.0 adds the appearance options and game overlay)
 web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
 src-tauri/src/lib.rs        window commands, click-through, window sizing and edge pinning
 src-tauri/src/game.rs       fullscreen-game detection for the automatic overlay

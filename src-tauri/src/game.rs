@@ -24,43 +24,46 @@ mod imp {
 
     static RUNNING: AtomicBool = AtomicBool::new(true);
 
-    fn fullscreen_in_front(app: &tauri::AppHandle) -> bool {
+    /// Some(true)/Some(false) when the answer is clear, None when the HUD
+    /// itself has the focus: clicking or dragging the strip must not read as
+    /// "the game ended", so the previous answer stands.
+    fn fullscreen_in_front(app: &tauri::AppHandle) -> Option<bool> {
         unsafe {
             let foreground = GetForegroundWindow();
 
             if foreground.0.is_null() {
-                return false;
+                return Some(false);
             }
 
             // The HUD itself is never a game.
             if let Some(window) = app.get_webview_window("main") {
                 if let Ok(own) = window.hwnd() {
                     if own.0 as usize == foreground.0 as usize {
-                        return false;
+                        return None;
                     }
                 }
             }
 
             if !IsWindowVisible(foreground).as_bool() {
-                return false;
+                return Some(false);
             }
 
             // Palettes and other tool windows are never games.
             let style = GetWindowLongW(foreground, GWL_EXSTYLE) as u32;
             if style & WS_EX_TOOLWINDOW.0 != 0 {
-                return false;
+                return Some(false);
             }
 
             let mut rect = RECT::default();
             if GetWindowRect(foreground, &mut rect).is_err() {
-                return false;
+                return Some(false);
             }
 
             let width = rect.right - rect.left;
             let height = rect.bottom - rect.top;
 
             if width < 640 || height < 360 {
-                return false;
+                return Some(false);
             }
 
             let monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
@@ -70,7 +73,7 @@ mod imp {
             };
 
             if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return false;
+                return Some(false);
             }
 
             let screen_width = info.rcMonitor.right - info.rcMonitor.left;
@@ -83,7 +86,7 @@ mod imp {
             let at_origin = (rect.left - info.rcMonitor.left).abs() <= 2
                 && (rect.top - info.rcMonitor.top).abs() <= 2;
 
-            covers && at_origin
+            Some(covers && at_origin)
         }
     }
 
@@ -94,7 +97,9 @@ mod imp {
             while RUNNING.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(2500));
 
-                let fullscreen = fullscreen_in_front(&app);
+                let Some(fullscreen) = fullscreen_in_front(&app) else {
+                    continue;
+                };
 
                 if fullscreen != was_fullscreen {
                     was_fullscreen = fullscreen;

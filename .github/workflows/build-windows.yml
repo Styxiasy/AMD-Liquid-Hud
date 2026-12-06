@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_VERSION: "2.2.1"
+  APP_VERSION: "2.3.0"
 
 jobs:
   build:
@@ -85,7 +85,7 @@ jobs:
               echo "creating release"
               gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
                 --title "AMD Liquid HUD $APP_VERSION" \
-                --notes "2.2.1: the overlay strip can be dragged anywhere by its body; right-click opens settings; the settings drawer enlarges the strip so it is usable. Appearance controls: frame (none, hairline, glow), background (glass, solid, clear), backdrop blur, corner radius, opacity and scale. A game overlay strip that pins itself to the left or right screen edge and switches in by itself when a fullscreen game takes the foreground. No outer border and no window shadow by default. F9 toggles the strip, F10 click-through, Ctrl+Alt+H gives the mouse back. GPU sensors still come from ADLX at runtime when the driver provides them."
+                --notes "2.3.0: six styles (Liquid glass, Terminal, Blueprint, Capsule, Brutal, Carbon) in Settings > Style; audit fixes. 2.2.1: the overlay strip can be dragged anywhere by its body; right-click opens settings; the settings drawer enlarges the strip so it is usable. Appearance controls: frame (none, hairline, glow), background (glass, solid, clear), backdrop blur, corner radius, opacity and scale. A game overlay strip that pins itself to the left or right screen edge and switches in by itself when a fullscreen game takes the foreground. No outer border and no window shadow by default. F9 toggles the strip, F10 click-through, Ctrl+Alt+H gives the mouse back. GPU sensors still come from ADLX at runtime when the driver provides them."
             fi
             echo "--- release state ---"
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets

@@ -968,6 +968,192 @@ body[data-layout="overlay"] #overlay {
     transition-duration: .01ms !important;
   }
 }
+/* ---------------------------------------------------------
+   Styles. Each one changes shape, type and how the accent is
+   used, not just the colours. The accent colour choice still
+   applies on top of every style.
+--------------------------------------------------------- */
+
+/* Terminal: square, monospace, a left rule instead of a card, no blur */
+body[data-skin="terminal"] {
+  --radius: 0px;
+}
+body[data-skin="terminal"] #overlay {
+  border-radius: 0;
+  background: rgba(4,9,6,.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body[data-skin="terminal"] #overlay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);
+}
+body[data-skin="terminal"] .ambient,
+body[data-skin="terminal"] .metric::before { display: none; }
+body[data-skin="terminal"] header { background: transparent; border-bottom: 1px dashed rgba(var(--accent-rgb),.45); }
+body[data-skin="terminal"] .brand-mark { transform: none; border-radius: 0; background: transparent; box-shadow: none; border: 1px solid var(--accent); }
+body[data-skin="terminal"] .brand-mark span { transform: none; color: var(--accent); }
+body[data-skin="terminal"] .brand-name,
+body[data-skin="terminal"] .device-name,
+body[data-skin="terminal"] .metric-label,
+body[data-skin="terminal"] .metric-value,
+body[data-skin="terminal"] .metric-unit,
+body[data-skin="terminal"] .metric-detail,
+body[data-skin="terminal"] .detail-label,
+body[data-skin="terminal"] .detail-value { font-family: Consolas,"Cascadia Mono","Courier New",monospace; }
+body[data-skin="terminal"] .metric-label::before { content: "> "; color: var(--accent); }
+body[data-skin="terminal"] .metric-value { letter-spacing: 0; color: var(--accent); text-shadow: 0 0 8px rgba(var(--accent-rgb),.55); }
+body[data-skin="terminal"] .metric,
+body[data-skin="terminal"] .detail {
+  border: 0;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  background: rgba(var(--accent-rgb),.05);
+}
+body[data-skin="terminal"] .progress { height: 4px; border-radius: 0; background: repeating-linear-gradient(90deg,rgba(var(--accent-rgb),.18) 0 4px,transparent 4px 6px); }
+body[data-skin="terminal"] .progress > span { border-radius: 0; background: var(--accent); box-shadow: none; }
+
+/* Blueprint: drafting paper, dashed lines, corner ticks */
+body[data-skin="blueprint"] {
+  --radius: 4px;
+}
+body[data-skin="blueprint"] #overlay {
+  border-radius: 4px;
+  background:
+    linear-gradient(rgba(120,180,255,.10) 1px,transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(90deg,rgba(120,180,255,.10) 1px,transparent 1px) 0 0 / 18px 18px,
+    rgba(10,28,64,.92);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body[data-skin="blueprint"] .ambient { display: none; }
+body[data-skin="blueprint"] header { background: transparent; border-bottom: 1px solid rgba(160,200,255,.5); }
+body[data-skin="blueprint"] .brand-mark { transform: none; border-radius: 50%; background: transparent; box-shadow: none; border: 1.5px dashed #bfe0ff; }
+body[data-skin="blueprint"] .brand-mark span { transform: none; color: #bfe0ff; }
+body[data-skin="blueprint"] .brand-name,
+body[data-skin="blueprint"] .metric-label,
+body[data-skin="blueprint"] .detail-label { text-transform: uppercase; letter-spacing: .16em; color: #9fc4f5; }
+body[data-skin="blueprint"] .metric,
+body[data-skin="blueprint"] .detail {
+  border: 1px dashed rgba(190,220,255,.55);
+  border-radius: 2px;
+  background: transparent;
+}
+body[data-skin="blueprint"] .metric::before { display: none; }
+body[data-skin="blueprint"] .metric::after {
+  content: "";
+  position: absolute;
+  top: 3px; left: 3px; width: 7px; height: 7px;
+  border-top: 2px solid #e6f2ff; border-left: 2px solid #e6f2ff;
+}
+body[data-skin="blueprint"] .metric-value { color: #f2f8ff; font-weight: 500; letter-spacing: 0; }
+body[data-skin="blueprint"] .progress { height: 2px; border-radius: 0; background: rgba(190,220,255,.25); }
+body[data-skin="blueprint"] .progress > span { border-radius: 0; background: #bfe0ff; box-shadow: none; }
+
+/* Capsule: soft pills, centred numbers, accent as a filled bar */
+body[data-skin="capsule"] {
+  --radius: 34px;
+}
+body[data-skin="capsule"] #overlay { border-radius: 34px; }
+body[data-skin="capsule"] header { background: transparent; border-bottom: 0; padding-top: 4px; }
+body[data-skin="capsule"] .brand-mark { transform: none; border-radius: 50%; }
+body[data-skin="capsule"] .brand-mark span { transform: none; }
+body[data-skin="capsule"] .metric,
+body[data-skin="capsule"] .detail {
+  border: 0;
+  border-radius: 999px;
+  text-align: center;
+  background: rgba(255,255,255,.07);
+}
+body[data-skin="capsule"] .metric-top { justify-content: center; }
+body[data-skin="capsule"] .metric-status { display: none; }
+body[data-skin="capsule"] .metric-value { text-align: center; }
+body[data-skin="capsule"] .metric-detail { text-align: center; }
+body[data-skin="capsule"] .metric::before { display: none; }
+body[data-skin="capsule"] .progress { left: 24px; right: 24px; height: 4px; }
+body[data-skin="capsule"] .progress > span { background: var(--accent); box-shadow: none; }
+
+/* Brutal: thick black outlines, hard offset shadows, loud type */
+body[data-skin="brutal"] {
+  --radius: 0px;
+}
+body[data-skin="brutal"] #overlay {
+  border-radius: 0;
+  background: #f4f0e6;
+  color: #111;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body[data-skin="brutal"] .ambient,
+body[data-skin="brutal"] .metric::before { display: none; }
+body[data-skin="brutal"] header { background: var(--accent); border-bottom: 3px solid #111; color: #111; }
+body[data-skin="brutal"] .brand-mark { transform: none; border-radius: 0; background: #111; box-shadow: none; }
+body[data-skin="brutal"] .brand-mark span { transform: none; color: #fff; }
+body[data-skin="brutal"] .brand-name { color: #111; font-weight: 700; letter-spacing: .08em; }
+body[data-skin="brutal"] .device-name { color: #111; opacity: .75; }
+body[data-skin="brutal"] .source { background: #111; color: #fff; border-color: #111; }
+body[data-skin="brutal"] .icon-button { color: #111; background: #fff; border: 2px solid #111; border-radius: 0; }
+body[data-skin="brutal"] .metric,
+body[data-skin="brutal"] .detail {
+  border: 3px solid #111;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: 4px 4px 0 #111;
+  color: #111;
+}
+body[data-skin="brutal"] .metric-label,
+body[data-skin="brutal"] .detail-label,
+body[data-skin="brutal"] .metric-unit,
+body[data-skin="brutal"] .metric-detail,
+body[data-skin="brutal"] .detail-value { color: #111; }
+body[data-skin="brutal"] .metric-label { font-weight: 700; }
+body[data-skin="brutal"] .metric-value { color: #111; font-weight: 700; letter-spacing: -.02em; }
+body[data-skin="brutal"] .metric:hover { transform: translate(-1px,-1px); }
+body[data-skin="brutal"] .progress { height: 7px; border: 2px solid #111; border-radius: 0; background: #fff; }
+body[data-skin="brutal"] .progress > span { border-radius: 0; background: var(--accent); box-shadow: none; }
+
+/* Carbon: cut corners, weave texture, accent edge and a bold number */
+body[data-skin="carbon"] {
+  --radius: 0px;
+}
+body[data-skin="carbon"] #overlay {
+  border-radius: 0;
+  clip-path: polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px));
+  background:
+    repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 2px,transparent 2px 5px),
+    #0b0c0f;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body[data-skin="carbon"] .ambient { display: none; }
+body[data-skin="carbon"] header { background: linear-gradient(90deg,rgba(var(--accent-rgb),.28),transparent 70%); border-bottom: 2px solid var(--accent); }
+body[data-skin="carbon"] .brand-mark { transform: none; border-radius: 0; clip-path: polygon(0 0,100% 0,100% 70%,70% 100%,0 100%); }
+body[data-skin="carbon"] .brand-mark span { transform: none; }
+body[data-skin="carbon"] .metric,
+body[data-skin="carbon"] .detail {
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);
+  border-top: 2px solid var(--accent);
+  background: rgba(255,255,255,.05);
+}
+body[data-skin="carbon"] .metric::before { display: none; }
+body[data-skin="carbon"] .metric-value { font-style: italic; font-weight: 700; }
+body[data-skin="carbon"] .metric-label { color: var(--accent); }
+body[data-skin="carbon"] .progress { height: 4px; border-radius: 0; transform: skewX(-25deg); }
+body[data-skin="carbon"] .progress > span { border-radius: 0; }
+
+/* The frame option must never bring a border back under the styles that use
+   no outline of their own: it is only drawn when the user picks it. */
+body[data-frame="none"][data-skin] #overlay { box-shadow: none; }
+
+/* The drawer keeps its own dark surface under every style, so its text must not inherit a light-style colour. */
+body[data-skin] #settings { color: var(--text); }
+body[data-skin] #settings .icon-button { color: var(--text); background: transparent; border: 1px solid var(--line); }
 </style>
 </head>
 
@@ -1155,7 +1341,20 @@ body[data-layout="overlay"] #overlay {
     </div>
 
     <div class="settings-section">
-      <div class="settings-label">Theme</div>
+      <div class="settings-label">Style</div>
+
+      <div class="choice-grid" id="skinChoices">
+        <button class="choice active" data-skin="liquid">Liquid glass</button>
+        <button class="choice" data-skin="terminal">Terminal</button>
+        <button class="choice" data-skin="blueprint">Blueprint</button>
+        <button class="choice" data-skin="capsule">Capsule</button>
+        <button class="choice" data-skin="brutal">Brutal</button>
+        <button class="choice" data-skin="carbon">Carbon</button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">Accent colour</div>
 
       <div class="themes" id="themeChoices">
         <button class="theme active" title="AMD Crimson" data-theme="crimson" style="--swatch-a:#ff3347;--swatch-b:#ff7a66"></button>
@@ -1312,6 +1511,7 @@ body[data-layout="overlay"] #overlay {
 const DEFAULT_SETTINGS = {
   layout: "corner",
   theme: "crimson",
+  skin: "liquid",
   frame: "none",
   background: "glass",
   blur: true,
@@ -1328,6 +1528,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const LAYOUTS = ["bar","corner","vertical","minimal","overlay"];
+const SKINS = ["liquid","terminal","blueprint","capsule","brutal","carbon"];
 
 const THEMES = {
   crimson: {
@@ -1396,6 +1597,7 @@ const DEMO_BASE = {
 
 let settings = loadSettings();
 let lastPanelLayout = "corner";
+let autoSwitched = false;
 let readings = { ...DEMO_BASE };
 let smooth = { ...DEMO_BASE };
 let pollTimer = null;
@@ -1764,14 +1966,47 @@ function startPolling() {
 --------------------------------------------------------- */
 
 function loadSettings() {
+  let saved = {};
+
   try {
-    return {
-      ...DEFAULT_SETTINGS,
-      ...JSON.parse(localStorage.getItem("amd-liquid-hud-settings") || "{}")
-    };
+    saved = JSON.parse(localStorage.getItem("amd-liquid-hud-settings") || "{}");
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    saved = {};
   }
+
+  const merged = { ...DEFAULT_SETTINGS,...(saved && typeof saved === "object" ? saved : {}) };
+
+  // Anything stored by an older build, or edited by hand, is checked before the
+  // page trusts it. A bad value falls back to its default instead of breaking
+  // the layout.
+  const choice = (value,allowed,fallback) => allowed.includes(value) ? value : fallback;
+  const number = (value,min,max,fallback) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.min(max,Math.max(min,parsed)) : fallback;
+  };
+  const d = DEFAULT_SETTINGS;
+
+  merged.layout = choice(merged.layout,LAYOUTS,d.layout);
+  merged.theme = choice(merged.theme,Object.keys(THEMES),d.theme);
+  merged.skin = choice(merged.skin,SKINS,d.skin);
+  merged.frame = choice(merged.frame,["none","hairline","glow"],d.frame);
+  merged.background = choice(merged.background,["glass","solid","clear"],d.background);
+  merged.overlaySide = choice(merged.overlaySide,["left","right"],d.overlaySide);
+  merged.opacity = number(merged.opacity,45,100,d.opacity);
+  merged.scale = number(merged.scale,80,125,d.scale);
+  merged.radius = number(merged.radius,0,28,d.radius);
+  merged.overlayOpacity = number(merged.overlayOpacity,25,95,d.overlayOpacity);
+  merged.pollInterval = choice(Number(merged.pollInterval),[250,500,1000,2000],d.pollInterval);
+  merged.blur = merged.blur !== false;
+  merged.autoOverlay = merged.autoOverlay !== false;
+  merged.alwaysOnTop = merged.alwaysOnTop !== false;
+  merged.reduceMotion = merged.reduceMotion === true;
+
+  // The window always starts accepting the mouse. A saved "click-through" would
+  // otherwise show a ticked switch over a window that is not click-through.
+  merged.clickThrough = false;
+
+  return merged;
 }
 
 function saveSettings() {
@@ -1780,6 +2015,7 @@ function saveSettings() {
 
 function applySettings() {
   document.body.dataset.layout = settings.layout;
+  document.body.dataset.skin = settings.skin;
   document.body.dataset.frame = settings.frame;
   document.body.dataset.background = settings.background;
   document.body.dataset.blur = settings.blur ? "on" : "off";
@@ -1833,6 +2069,10 @@ function applySettings() {
 
   $$("#themeChoices .theme").forEach(button => {
     button.classList.toggle("active",button.dataset.theme === settings.theme);
+  });
+
+  $$("#skinChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.skin === settings.skin);
   });
 
   $$("#frameChoices .choice").forEach(button => {
@@ -1943,6 +2183,15 @@ $("#themeChoices").addEventListener("click",event => {
   if (!button) return;
 
   settings.theme = button.dataset.theme;
+  saveSettings();
+  applySettings();
+});
+
+$("#skinChoices").addEventListener("click",event => {
+  const button = event.target.closest("[data-skin]");
+  if (!button) return;
+
+  settings.skin = button.dataset.skin;
   saveSettings();
   applySettings();
 });
@@ -2095,6 +2344,8 @@ window.addEventListener("keydown",event => {
 });
 
 function toggleOverlayLayout() {
+  autoSwitched = false;
+
   if (settings.layout === "overlay") {
     settings.layout = lastPanelLayout;
     toast("Overlay off");
@@ -2161,10 +2412,14 @@ function listenForGames() {
     if (event.payload && settings.layout !== "overlay") {
       lastPanelLayout = settings.layout;
       settings.layout = "overlay";
+      autoSwitched = true;
       applySettings();
       toast("Game detected. F9 leaves the overlay.");
-    } else if (!event.payload && settings.layout === "overlay") {
+    } else if (!event.payload && settings.layout === "overlay" && autoSwitched) {
+      // Only undo a switch the page made itself. An overlay the user chose with
+      // F9 stays until they leave it.
       settings.layout = lastPanelLayout;
+      autoSwitched = false;
       applySettings();
     }
   }).catch(() => {});
