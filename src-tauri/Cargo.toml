@@ -1,6 +1,6 @@
 [package]
 name = "amd-liquid-hud"
-version = "2.0.0"
+version = "2.1.0"
 description = "AMD Liquid HUD overlay with user-mode hardware readings"
 authors = ["Mohammed Sabry"]
 edition = "2021"
@@ -23,6 +23,7 @@ windows = { version = "0.61", features = [
   "Win32_UI_Shell",
   "Win32_Security",
   "Win32_System_Diagnostics_Etw",
+  "Win32_System_LibraryLoader",
   "Win32_System_Performance",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",

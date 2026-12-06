@@ -5,6 +5,7 @@
 // host: window controls, click-through, and real user-mode hardware readings.
 // Nothing in the page's markup, styling or script is changed.
 
+mod adlx;
 mod autostart;
 mod fps;
 mod hardware;
@@ -207,6 +208,7 @@ pub fn run() {
 
     hardware::start();
     fps::start();
+    adlx::start();
 
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -244,6 +246,7 @@ pub fn run() {
     app.run(|_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
             fps::stop();
+            adlx::stop();
         }
     });
 }

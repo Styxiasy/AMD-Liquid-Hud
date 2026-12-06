@@ -2,16 +2,20 @@
 
 A desktop overlay that shows GPU, CPU and memory readings in a glassy HUD panel.
 Built with Tauri 2: a Rust backend, the WebView2 webview that ships with Windows,
-and a single HTML file for the interface. No Electron, no driver, no vendor SDK.
+and a single HTML file for the interface. No Electron, no driver of its own, and
+no AMD SDK linked into the build.
 
-<img src="docs/screenshot.png" alt="The AMD Liquid HUD panel: GPU load, CPU load, memory and VRAM, with dashes for the values that need a driver" width="480">
+<img src="docs/screenshot.png" alt="The AMD Liquid HUD panel: GPU load, CPU load, memory and VRAM, with dashes for the values the machine could not report" width="480">
 
-<sub>Interface preview with sample readings. In the app the badge reads `USER-MODE` and the numbers come from the sensor layer below. Values that cannot be read without a driver stay at `--`.</sub>
+<sub>Interface preview with sample readings. In the app the badge reads `USER-MODE` and the numbers come from the sensor layer below. Any value the machine cannot report stays at `--`.</sub>
 
 ## What it does
 
 - Reads GPU load, VRAM use, CPU load, CPU clock and RAM straight from Windows,
-  in Rust, from user-mode sources only.
+  in Rust, from user-mode sources.
+- Reads GPU temperature, hotspot, board power, fan speed and the GPU and VRAM
+  clocks from ADLX, AMD's monitoring library, which the graphics driver already
+  puts on the machine. The app loads it at runtime and reads it in-process.
 - Draws them in the HUD: three layouts (corner, bar, vertical), light and dark
   themes, always-on-top, and an optional click-through mode for gaming.
 - Keeps the interface file exactly as designed. The app supplies the numbers and
@@ -29,60 +33,61 @@ and a single HTML file for the interface. No Electron, no driver, no vendor SDK.
 | RAM used / total | real | `GlobalMemoryStatusEx` |
 | GPU name | real | display adapter registry value `DriverDesc` |
 | CPU name | real | `ProcessorNameString` |
-| GPU temperature | `--` | not exposed to user-mode programs; needs a driver or the vendor SDK |
-| GPU hotspot | `--` | same |
-| GPU power | `--` | same |
-| Fan speed | `--` | same |
-| GPU clock, VRAM clock | `--` | same |
+| GPU temperature | real, when ADLX is available | ADLX `GPUTemperature`, degrees C, sampled every 500 ms |
+| GPU hotspot | real, when ADLX is available | ADLX `GPUHotspotTemperature`, degrees C |
+| GPU power | real, when ADLX is available | ADLX `GPUPower`, watts |
+| Fan speed | real, when ADLX is available | ADLX `GPUFanSpeed`, RPM |
+| GPU clock, VRAM clock | real, when ADLX is available | ADLX `GPUClockSpeed` and `GPUVRAMClockSpeed`, MHz |
 | CPU temperature | `--` | Windows gives ordinary programs no CPU die temperature |
 | Game FPS, frame time | real, when the frame counter can start | Event Tracing for Windows: `Microsoft-Windows-DXGI` Present_Start (event 42) and `Microsoft-Windows-D3D9` Present_Start (event 1), counted per process. Without the permission described below it stays `N/A` |
 
-The `--` rows are deliberate. The app reports nothing rather than a made-up
-number, and the panel draws a dash.
+"when ADLX is available" is a real condition, and the section below says what it
+means. When it is not, those six values show `--`. The app reports nothing rather
+than a made-up number, and the panel draws a dash.
 
-## Run it
+## The GPU sensors: ADLX
 
-Windows 10 or 11, 64-bit.
+Temperature, hotspot, power, fan speed and the two clocks are not something
+Windows hands to desktop programs. AMD's graphics driver ships a library that
+reports them, `amdadlx64.dll` (ADLX, the AMD Device Library eXtension), and it is
+already on the machine in `C:\Windows\System32` whenever a current AMD driver is
+installed. The HUD reads it directly:
 
-1. Download the latest build from the
-   [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
-   - `amd-liquid-hud.exe`, portable, no installation (6.5 MB)
-   - `AMD.Liquid.HUD_2.0.0_x64-setup.exe`, the installer (1.9 MB)
-2. Run it. If Windows reports a missing WebView2 runtime, install the free
-   Microsoft Edge WebView2 runtime and start the app again.
-3. The gear button opens the settings: layout, theme, always-on-top, and
-   click-through.
+- **Loaded at runtime.** `LoadLibraryW("amdadlx64.dll")` when the app starts, and
+  `ADLXInitialize` resolved with `GetProcAddress`. Nothing is linked at build
+  time, so the app still builds and runs on a machine without the library.
+- **In-process, user-mode.** The readings come from the library's own interfaces
+  called from inside this app. Nothing is installed, nothing is injected into
+  another process, there is no kernel component and no service, and the AMD
+  driver is used as it is already installed, not modified.
+- **Sampled gently.** One reading every 500 ms. On exit the metrics objects are
+  released, `ADLXTerminate` is called and the DLL is unloaded.
 
-Click-through makes the window ignore the mouse. While it is on, press
-`Ctrl + Alt + H` to give input back to the window.
+It is not always available. These are the cases where those six values stay `--`:
 
-## Build from source
+- a non-AMD GPU, or an AMD card older than the ADLX support line;
+- a driver with no ADLX in it, or an ADLX older than the one this build was
+  written against (the app asks the driver for its own version and retries
+  through `ADLXInitializeWithIncompatibleDriver` before giving up);
+- a GPU that does not expose a sensor, such as the integrated GPU on a Ryzen
+  laptop, in which case the app moves on to the next adapter;
+- the library refusing to start for any other reason.
 
-Windows with Rust (stable), Node 20+ and the WebView2 runtime:
+Every attempt and its result is written to
+`%LOCALAPPDATA%\AMDLiquidHUD\adlx.log`, so a dash can be explained afterwards
+instead of guessed at. Whatever happens there, every other reading keeps working
+and the app never breaks because a sensor is missing.
 
-```
-npm install
-npm run tauri build
-```
+## No driver of its own
 
-Output:
+This project ships no driver and installs nothing. There is no kernel component,
+no driver installation step, no service, and no injection into other processes.
+The numbers come from what the machine already publishes: Windows performance
+counters and registry values, two Win32 calls, Windows Event Tracing, and AMD's
+own monitoring library loaded at runtime for the six values Windows does not
+expose.
 
-- `src-tauri/target/release/amd-liquid-hud.exe`
-- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.0.0_x64-setup.exe`
-
-The same two files are produced by the GitHub Actions workflow on
-`windows-latest` (`.github/workflows/build-windows.yml`) on every push to
-`main`.
-
-## No driver access
-
-This project does not install or talk to a driver. There is no kernel component,
-no driver installation step, no ADLX or AMD driver SDK, no injection into other
-processes, and nothing that touches GPU or chipset drivers. Everything comes from
-what Windows already publishes to ordinary desktop programs: performance
-counters, the registry, and two Win32 calls.
-
-If a value needs a driver, it is not shown. That is the whole rule.
+If a value cannot be read on a machine, it is not shown. That is the whole rule.
 
 ## FPS, and the one permission it needs
 
@@ -116,6 +121,42 @@ and the FPS card stays at `N/A`. That is deliberate: no invented numbers.
 
 Real-time ETW buffers flush once a second at best, so the FPS figure trails the
 game by about a second. Frame times are exact once they arrive.
+
+## Run it
+
+Windows 10 or 11, 64-bit, with an AMD graphics driver if you want the GPU
+temperature, hotspot, power, fan and clock values.
+
+1. Download the latest build from the
+   [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
+   - `amd-liquid-hud.exe`, portable, no installation
+   - `AMD.Liquid.HUD_2.1.0_x64-setup.exe`, the installer
+2. Run it. If Windows reports a missing WebView2 runtime, install the free
+   Microsoft Edge WebView2 runtime and start the app again.
+3. The gear button opens the settings: layout, theme, always-on-top, and
+   click-through.
+
+Click-through makes the window ignore the mouse. While it is on, press
+`Ctrl + Alt + H` to give input back to the window.
+
+## Build from source
+
+Windows with Rust (stable), Node 20+ and the WebView2 runtime:
+
+```
+npm install
+npm run tauri build
+```
+
+Output:
+
+- `src-tauri/target/release/amd-liquid-hud.exe`
+- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_2.1.0_x64-setup.exe`
+
+The same two files are produced by the GitHub Actions workflow on
+`windows-latest` (`.github/workflows/build-windows.yml`) on every push to
+`main`. No AMD SDK is needed to build: the ADLX entry points are resolved at
+runtime, not at compile time.
 
 ## Starting with Windows
 
@@ -151,6 +192,7 @@ web/index.html              the interface, unchanged
 web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
 src-tauri/src/lib.rs        window commands, click-through, window sizing
 src-tauri/src/hardware.rs   the user-mode sensor layer
+src-tauri/src/adlx.rs       GPU temperature, hotspot, power, fan and clocks via ADLX
 src-tauri/src/fps.rs        ETW frame counter (FPS and frame time)
 src-tauri/src/autostart.rs  the logon task and the single-instance guard
 src-tauri/tauri.conf.json   window and bundle configuration
@@ -164,18 +206,27 @@ src-tauri/tauri.conf.json   window and bundle configuration
 2. شغّل الملف. إذا طلب ويندوز حزمة WebView2 ثبّتها مرة واحدة، ثم افتح البرنامج.
 3. زر الترس يفتح الإعدادات: شكل اللوحة، الثيم، التثبيت فوق النوافذ، والنقر من خلال
    النافذة (لعبة بدون إزعاج). للخروج من وضع النقر من خلال اضغط `Ctrl + Alt + H`.
-4. الأرقام التي تظهر `--` لا يمكن قراءتها بدون درايفر، وهذا مقصود: البرنامج لا يلمس
-   الدرايفرات ولا يعرض أرقاماً غير حقيقية.
-5. عدّاد الـ FPS يحتاج صلاحية تتبع إطارات من ويندوز. عند أول تشغيل يعرض البرنامج سؤالاً
+4. حرارة كرت الشاشة والهوت سبوت والطاقة وسرعة المروحة وترددات الكرت تأتي من مكتبة AMD
+   الخاصة (`amdadlx64.dll`) التي تكون موجودة على الجهاز مع تعريف AMD. البرنامج يحمّلها
+   أثناء التشغيل فقط، بدون تثبيت وبدون تعديل التعريف. إذا لم تكن المكتبة موجودة أو لم
+   يدعمها الكرت تظهر هذه القيم `--`، والسبب مكتوب في
+   `%LOCALAPPDATA%\AMDLiquidHUD\adlx.log`.
+5. حرارة المعالج تظهر دائماً `--` لأن ويندوز لا يعطي البرامج العادية قراءة حرارة
+   المعالج. البرنامج لا يخترع أرقاماً أبداً.
+6. عدّاد الـ FPS يحتاج صلاحية تتبع إطارات من ويندوز. عند أول تشغيل يعرض البرنامج سؤالاً
    لتشغيله مع بدء ويندوز كمهمة مجدولة بصلاحيات المدير: وافق مرة واحدة، وبعدها يبدأ مع
    ويندوز بدون أي نافذة موافقة. لإلغاء ذلك استخدم `--remove-autostart` أو احذف المهمة
    من Task Scheduler.
-6. رقم الـ FPS يتأخر حوالي ثانية عن اللعبة، لأن ويندوز يسلّم أحداث التتبع مرة كل ثانية.
+7. رقم الـ FPS يتأخر حوالي ثانية عن اللعبة، لأن ويندوز يسلّم أحداث التتبع مرة كل ثانية.
 
 ## Status
 
 The app compiles in CI on `windows-latest` and produces the portable exe and the
 NSIS installer. What CI proves is that it builds; running it on a particular
 machine, and what that machine's counters report, is outside what CI can check.
-The ETW frame counter in particular needs the session permission described
-above, and has not been exercised on real hardware by this repository's CI.
+
+That matters most for the two parts that depend on the machine: the ETW frame
+counter needs the session permission described above, and the ADLX readings need
+an AMD driver with a supported GPU. Neither has been exercised on real hardware
+by this repository's CI. If the six ADLX values stay at `--` on your machine,
+`%LOCALAPPDATA%\AMDLiquidHUD\adlx.log` says why.

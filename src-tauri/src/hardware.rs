@@ -13,9 +13,14 @@
 //   RAM           GlobalMemoryStatusEx
 //   GPU/CPU name  adapter registry DriverDesc, CentralProcessor\0\ProcessorNameString
 //
-// Anything that needs a driver is left out of the struct on purpose, so the
-// interface draws "--" rather than a made-up number: GPU temperature, hotspot,
-// board power, fan speed, GPU and VRAM clocks, CPU temperature.
+// GPU temperature, hotspot, board power, fan speed and the GPU/VRAM clocks have
+// no plain Win32 source. They come from ADLX in adlx.rs, which loads AMD's own
+// user-mode library from the installed driver at runtime. When that library is
+// missing or the card does not report a sensor, the field is left out and the
+// interface draws "--" rather than a made-up number.
+//
+// CPU temperature is never reported: Windows gives ordinary programs no CPU die
+// temperature, and nothing here would invent one.
 //
 // FPS and frame time come from ETW instead, in fps.rs. They are present only
 // when that session could be started: Windows allows it for administrators and
@@ -44,6 +49,18 @@ pub struct HardwareStats {
     pub ram_used: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ram_total: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_hotspot: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_power: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_fan_rpm: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu_clock: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vram_clock: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub game_fps: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -574,6 +591,8 @@ mod platform {
 
         let (ram_used, ram_total) = memory();
         let frame = crate::fps::latest();
+        let extras = crate::adlx::latest().unwrap_or_default();
+        let round1 = |value: f64| (value * 10.0).round() / 10.0;
 
         HardwareStats {
             source: "USER-MODE".to_string(),
@@ -592,6 +611,12 @@ mod platform {
             cpu_clock,
             ram_used,
             ram_total,
+            gpu_temperature: extras.temperature.map(round1),
+            gpu_hotspot: extras.hotspot.map(round1),
+            gpu_power: extras.power.map(round1),
+            gpu_fan_rpm: extras.fan_rpm.map(|value| value.round()),
+            gpu_clock: extras.clock.map(|value| value.round()),
+            vram_clock: extras.vram_clock.map(|value| value.round()),
             game_fps: frame.map(|rate| (rate.fps * 10.0).round() / 10.0),
             frame_time: frame.map(|rate| (rate.frame_ms * 10.0).round() / 10.0),
         }

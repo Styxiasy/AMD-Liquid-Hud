@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_VERSION: "2.0.0"
+  APP_VERSION: "2.1.0"
 
 jobs:
   build:
@@ -85,7 +85,7 @@ jobs:
               echo "creating release"
               gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
                 --title "AMD Liquid HUD $APP_VERSION" \
-                --notes "Tauri 2 build. amd-liquid-hud.exe runs standalone; the -setup.exe is the installer."
+                --notes "Tauri 2 build. GPU temperature, hotspot, board power, fan speed and the GPU/VRAM clocks are read through AMD's ADLX library at runtime when the installed driver provides it; they show -- otherwise. amd-liquid-hud.exe runs standalone; the -setup.exe is the installer."
             fi
             echo "--- release state ---"
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
