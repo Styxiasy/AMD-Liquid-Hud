@@ -255,7 +255,7 @@ mod raw {
     pub fn make_passive(hwnd: HWND) {
         unsafe {
             let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
-            let extra = WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0 | WS_EX_TOOLWINDOW.0;
+            let extra = (WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0 | WS_EX_TOOLWINDOW.0) as i32;
             SetWindowLongW(hwnd, GWL_EXSTYLE, style | extra);
             let _ = SetWindowPos(
                 hwnd,

@@ -434,7 +434,12 @@ pub fn run() {
             let overlay_script = format!("window.__HUD_ROLE='overlay';{INIT_SCRIPT}");
 
             shell::build_main(&handle, main_script)?;
-            shell::build_overlay(&handle, overlay_script)?;
+
+            // A strip that cannot be created must not take the whole app with
+            // it: everything else still works without it.
+            if let Err(error) = shell::build_overlay(&handle, overlay_script) {
+                eprintln!("the in-game strip could not be created: {error}");
+            }
 
             hotkey::watch(app.handle().clone());
             hotkey::watch_toggle(app.handle().clone());
