@@ -87,6 +87,7 @@ pub struct FrameCounter {
     last_ticks: i64,
     frames: u32,
     duplicates: u32,
+    started: bool,
 }
 
 const WINDOW_MILLIS: i64 = 500;
@@ -103,25 +104,26 @@ impl FrameCounter {
             last_ticks: 0,
             frames: 0,
             duplicates: 0,
+            started: false,
         }
     }
 
     /// One present. Returns the frame rate when a window has just closed.
     pub fn push(&mut self, ticks: i64) -> Option<f64> {
-        if self.last_ticks != 0 && ticks >= self.last_ticks && ticks - self.last_ticks < self.duplicate_ticks
-        {
+        if !self.started {
+            self.started = true;
+            self.start_ticks = ticks;
+            self.last_ticks = ticks;
+            self.frames = 1;
+            return None;
+        }
+
+        if ticks >= self.last_ticks && ticks - self.last_ticks < self.duplicate_ticks {
             self.duplicates += 1;
             return None;
         }
 
         self.last_ticks = ticks;
-
-        if self.start_ticks == 0 {
-            self.start_ticks = ticks;
-            self.frames = 1;
-            return None;
-        }
-
         self.frames += 1;
 
         if ticks - self.start_ticks < self.span_ticks {
@@ -129,7 +131,10 @@ impl FrameCounter {
         }
 
         let elapsed_ms = (ticks - self.start_ticks) as f64 * 1000.0 / self.freq as f64;
-        let frames = self.frames as f64;
+        // The frame that opened the window is the zero of the elapsed time, so
+        // it is not one of the frames that elapsed: a 60 Hz stream over 500 ms
+        // is thirty frames, not thirty-one.
+        let frames = self.frames.saturating_sub(1) as f64;
         self.frames = 0;
         self.start_ticks = ticks;
 
@@ -177,6 +182,12 @@ mod tests {
     fn a_duplicate_event_does_not_double_the_rate() {
         let fps = run(60.0, 2000, Some(200)).expect("a rate");
         assert!((fps - 60.0).abs() < 0.5, "{fps}");
+    }
+
+    #[test]
+    fn a_duplicate_on_every_frame_of_an_uncapped_game_is_still_its_own_rate() {
+        let fps = run(144.0, 2000, Some(150)).expect("a rate");
+        assert!((fps - 144.0).abs() < 2.0, "{fps}");
     }
 
     #[test]
