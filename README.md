@@ -152,7 +152,9 @@ Everything about how the panel looks is in the settings (the gear button):
   rectangle.
 - **Glass opacity** and **Scale**: how solid the panel is and how big the whole
   thing is.
-- **Layout**: Compact bar, Corner panel, Vertical, Minimal, Game overlay.
+- **Layout**: Compact bar, Corner panel, Vertical, Minimal. (The game overlay
+  is no longer a layout you pick here: it is the separate strip, and it appears
+  on its own when a game starts.)
 
 The window itself is undecorated and Windows draws no shadow around it, so
 there is no title bar and no outline of any kind.
@@ -179,7 +181,9 @@ The app is now two windows, the way the tools it competes with work:
   mouse passes straight through it to the game. It has no buttons at all.
 
 When a fullscreen game takes the foreground the settings window minimizes and
-the strip appears on its own. When the game ends the strip disappears and the
+the strip appears on its own. The overlay hotkey brings a minimized settings
+window back when no game is running, so the app can never end up minimized with
+no way to reach it. When the game ends the strip disappears and the
 settings window comes back without stealing the focus. The overlay hotkey shows
 and hides the strip at any time, including inside a game.
 
@@ -236,7 +240,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.7.0_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.7.1_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,

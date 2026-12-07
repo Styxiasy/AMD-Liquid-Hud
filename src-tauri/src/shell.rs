@@ -123,6 +123,33 @@ pub fn game_changed(app: &AppHandle, active: bool, exe: Option<String>) {
     let _ = exe;
 }
 
+/// One key, two jobs. With no game in front, a minimized settings window is
+/// what he is most likely missing, so the hotkey brings it back. With the
+/// settings window in view, it shows and hides the strip.
+pub fn hotkey(app: &AppHandle) {
+    if !GAME_ACTIVE.load(Ordering::Relaxed) && main_minimized(app) {
+        restore_main(app);
+        return;
+    }
+
+    toggle_overlay(app);
+}
+
+fn main_minimized(app: &AppHandle) -> bool {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return false;
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(hwnd) = raw::hwnd_of(&window) {
+            return raw::is_minimized(hwnd);
+        }
+    }
+
+    window.is_minimized().unwrap_or(false)
+}
+
 pub fn toggle_overlay(app: &AppHandle) {
     if OVERLAY_SHOWN.load(Ordering::Relaxed) {
         hide_overlay(app);
@@ -194,6 +221,13 @@ fn restore_main(app: &AppHandle) {
     {
         if let Some(hwnd) = raw::hwnd_of(&window) {
             raw::restore_no_activate(hwnd);
+
+            // SW_SHOWNOACTIVATE does not always lift a minimized window, and a
+            // settings window he cannot get back is worse than a window that
+            // takes the focus for a moment.
+            if raw::is_minimized(hwnd) {
+                raw::restore(hwnd);
+            }
             return;
         }
     }
@@ -242,7 +276,7 @@ mod raw {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetWindowLongW, SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_FRAMECHANGED,
         SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MINIMIZE,
-        SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        SW_SHOWNOACTIVATE, SW_RESTORE, IsIconic, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     pub fn hwnd_of(window: &WebviewWindow) -> Option<HWND> {
@@ -300,6 +334,16 @@ mod raw {
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
+    }
+
+    pub fn restore(hwnd: HWND) {
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+    }
+
+    pub fn is_minimized(hwnd: HWND) -> bool {
+        unsafe { IsIconic(hwnd).as_bool() }
     }
 
     pub fn place(hwnd: HWND, x: i32, y: i32, width: i32, height: i32) {

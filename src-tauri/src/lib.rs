@@ -349,7 +349,7 @@ mod hotkey {
                 if down_now && !was_down {
                     // The hotkey shows and hides the in-game strip. Doing it
                     // here, in Rust, means it works whatever has the focus.
-                    crate::shell::toggle_overlay(&app);
+                    crate::shell::hotkey(&app);
                     let _ = app.emit("hotkey-toggle", true);
                 }
                 was_down = down_now;

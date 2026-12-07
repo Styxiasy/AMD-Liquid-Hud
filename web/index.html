@@ -1231,6 +1231,10 @@ body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { displa
    blobs and the 30 px backdrop blur are the most expensive thing this page
    draws, and over a running game that cost lands on his frames and on the
    card's power delivery. */
+/* The strip is a window of its own now, so the settings window has no use for
+   a layout that pins it to a screen edge. */
+body[data-role="settings"] .choice[data-layout="overlay"] { display: none; }
+
 body[data-role="overlay"] .ambient,
 body[data-role="overlay"] header .actions,
 body[data-role="overlay"] header .source,
@@ -1866,6 +1870,17 @@ let settings = loadSettings();
 if (ROLE === "overlay") {
   settings.layout = "overlay";
   settings.clickThrough = true;
+} else if (settings.layout === "overlay") {
+  // v2.7.0 moved the strip into its own window. A settings window still saved
+  // in the old overlay layout would open pinned to a screen edge, narrow, and
+  // with nothing in the drawer to explain it. Put it back to a panel.
+  settings.layout = "corner";
+
+  try {
+    localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(settings));
+  } catch (error) {
+    // The migration only has to survive this session if storage is blocked.
+  }
 }
 let lastPanelLayout = "corner";
 let autoSwitched = false;
