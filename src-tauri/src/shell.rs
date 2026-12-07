@@ -416,11 +416,12 @@ fn replace_overlay(app: &AppHandle) {
 mod raw {
     use tauri::WebviewWindow;
     use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
     use windows::Win32::UI::WindowsAndMessaging::{
-        ClientToScreen, GetClientRect, GetForegroundWindow, GetWindowLongW, IsWindowVisible,
-        SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MINIMIZE, SW_SHOWNOACTIVATE, SW_RESTORE,
-        IsIconic, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        GetClientRect, GetForegroundWindow, GetWindowLongW, IsWindowVisible, SetWindowLongW,
+        SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MINIMIZE, SW_SHOWNOACTIVATE, SW_RESTORE, IsIconic,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
 
     /// Whether the window with this handle is the one the user is looking at.
