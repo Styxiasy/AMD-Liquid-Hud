@@ -468,7 +468,8 @@ header {
 }
 
 .metric-unit {
-  margin-left: 2px;
+  /* The unit was sitting on the last digit of the value. */
+  margin-left: 5px;
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
@@ -1378,6 +1379,45 @@ body[data-settings="open"] #overlay { min-height: 640px; }
         <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
+      <article class="metric" data-metric="hotspot">
+        <div class="metric-top">
+          <span class="metric-label">HOTSPOT</span>
+          <span class="metric-status" id="hotspotStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="hotspotValue">--</span><span class="metric-unit">°C</span>
+        </div>
+        <div class="metric-detail" id="hotspotNote">Δ --°C</div>
+        <div class="progress"><span id="hotspotBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
+      </article>
+
+      <article class="metric" data-metric="fan">
+        <div class="metric-top">
+          <span class="metric-label">FAN</span>
+          <span class="metric-status" id="fanStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="fanValue">--</span><span class="metric-unit">RPM</span>
+        </div>
+        <div class="metric-detail" id="fanNote">GPU fan</div>
+        <div class="progress"><span id="fanBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
+      </article>
+
+      <article class="metric" data-metric="vram">
+        <div class="metric-top">
+          <span class="metric-label">GPU MEM</span>
+          <span class="metric-status" id="vramStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="vramValue">--</span><span class="metric-unit">MB</span>
+        </div>
+        <div class="metric-detail" id="vramNote">of -- GB</div>
+        <div class="progress"><span id="vramBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
+      </article>
+
       <article class="metric" data-metric="cpuLoad">
         <div class="metric-top">
           <span class="metric-label">CPU LOAD</span>
@@ -1388,6 +1428,19 @@ body[data-settings="open"] #overlay { min-height: 640px; }
         </div>
         <div class="metric-detail" id="cpuClock">-- MHz</div>
         <div class="progress"><span id="cpuUsageBar"></span></div>
+        <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
+      </article>
+
+      <article class="metric" data-metric="cpuTemp">
+        <div class="metric-top">
+          <span class="metric-label">CPU TEMP</span>
+          <span class="metric-status" id="cpuTempStatus"></span>
+        </div>
+        <div class="metric-value">
+          <span id="cpuTempValue">--</span><span class="metric-unit">°C</span>
+        </div>
+        <div class="metric-detail" id="cpuTempNote">Tctl</div>
+        <div class="progress"><span id="cpuTempBar"></span></div>
         <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
 
@@ -1592,8 +1645,8 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
 
       <p class="note" style="margin-top:8px">
-        Game overlay picks the "Game overlay" layout: a narrow strip pinned to the
-        chosen screen edge, at its own opacity. The overlay hotkey (F9 by default, changeable under System) switches to it and back. It sits
+        The strip is its own window, pinned to the top of the chosen edge at its own
+        opacity. The overlay hotkey (F9 by default, changeable under System) shows and hides it. It sits
         above borderless windowed games; a game in exclusive fullscreen hides every
         other window, so switch the game to borderless windowed to see it.
       </p>
@@ -1614,8 +1667,24 @@ body[data-settings="open"] #overlay { min-height: 640px; }
         <label class="switch"><input type="checkbox" data-show="gpuPower" checked><span></span></label>
       </div>
       <div class="toggle-row">
+        <span class="toggle-name">GPU hotspot</span>
+        <label class="switch"><input type="checkbox" data-show="hotspot" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">GPU fan speed</span>
+        <label class="switch"><input type="checkbox" data-show="fan" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">GPU memory used</span>
+        <label class="switch"><input type="checkbox" data-show="vram" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
         <span class="toggle-name">CPU load</span>
         <label class="switch"><input type="checkbox" data-show="cpuLoad" checked><span></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-name">CPU temperature</span>
+        <label class="switch"><input type="checkbox" data-show="cpuTemp" checked><span></span></label>
       </div>
       <div class="toggle-row">
         <span class="toggle-name">RAM</span>
@@ -1662,8 +1731,8 @@ body[data-settings="open"] #overlay { min-height: 640px; }
 
     <div class="settings-section">
       <div class="settings-label">Ultra-compact mode</div>
-      <div class="field-row"><span>First number</span><select id="miniA"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="cpuLoad">CPU load</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
-      <div class="field-row"><span>Second number</span><select id="miniB"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="cpuLoad">CPU load</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
+      <div class="field-row"><span>First number</span><select id="miniA"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="hotspot">GPU hotspot</option><option value="fan">GPU fan speed</option><option value="vram">GPU memory</option><option value="cpuLoad">CPU load</option><option value="cpuTemp">CPU temperature</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
+      <div class="field-row"><span>Second number</span><select id="miniB"><option value="gpuLoad">GPU load</option><option value="gpuTemp">GPU temperature</option><option value="gpuPower">GPU power</option><option value="hotspot">GPU hotspot</option><option value="fan">GPU fan speed</option><option value="vram">GPU memory</option><option value="cpuLoad">CPU load</option><option value="cpuTemp">CPU temperature</option><option value="memory">RAM</option><option value="fps">FPS</option></select></div>
       <p class="note" style="margin-top:8px">Pick the "Mini" layout above. Right-click the corner box to open settings again.</p>
     </div>
 
@@ -1771,7 +1840,7 @@ const DEFAULT_SETTINGS = {
   overlaySide: "right",
   overlayOpacity: 62,
   autoOverlay: true,
-  show: { gpuLoad: true,gpuTemp: true,gpuPower: true,cpuLoad: true,memory: true,fps: true },
+  show: { gpuLoad: true,gpuTemp: true,gpuPower: true,hotspot: true,fan: true,vram: true,cpuLoad: true,cpuTemp: true,memory: true,fps: true },
   font: "skin",
   customAccent: "",
   sparkles: true,
@@ -1791,7 +1860,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const LAYOUTS = ["bar","corner","vertical","minimal","overlay","mini"];
-const METRIC_KEYS = ["gpuLoad","gpuTemp","gpuPower","cpuLoad","memory","fps"];
+const METRIC_KEYS = ["gpuLoad","gpuTemp","gpuPower","hotspot","fan","vram","cpuLoad","cpuTemp","memory","fps"];
 const FONTS = ["skin","inter","grotesk","mono","system"];
 // Settings a per-game profile may carry. Everything else stays global.
 const PROFILE_KEYS = ["layout","skin","theme","customAccent","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","overlaySide","miniA","miniB"];
@@ -2050,7 +2119,10 @@ function updateSmoothedData() {
       continue;
     }
 
-    smooth[key] += (target - smooth[key]) * 0.28;
+    // CPU load and frame rate move with the game, not with the thermometer; a
+    // slow average would report a number that trails the real one by seconds.
+    const weight = key === "cpu_usage" || key === "game_fps" ? 0.5 : 0.28;
+    smooth[key] += (target - smooth[key]) * weight;
   }
 }
 
@@ -2092,10 +2164,35 @@ function render() {
   setHealth("gpuPowerStatus",gpuPower,settings.powerWarn,settings.powerDanger);
   setAlert("gpuPower",gpuPower,settings.powerWarn,settings.powerDanger);
 
+  // The three the AMD overlay shows and this one did not: hotspot, fan speed and
+  // memory in megabytes. All three already came from ADLX; they had no card.
+  const hotspot = smooth.gpu_hotspot;
+  const hotspotDelta = hotspot !== null && gpuTemp !== null ? hotspot - gpuTemp : null;
+  setValue("hotspotValue",hotspot,0);
+  setText("hotspotNote", `Δ ${format(hotspotDelta,0)}°C`);
+  setBar("hotspotBar",percentOf(hotspot,110));
+  setHealth("hotspotStatus",hotspot,settings.tempWarn + 15,settings.tempDanger + 15);
+  setAlert("hotspot",hotspot,settings.tempWarn + 15,settings.tempDanger + 15);
+
+  setValue("fanValue",smooth.gpu_fan_rpm,0);
+  setBar("fanBar",percentOf(smooth.gpu_fan_rpm,3000));
+  setHealth("fanStatus",0,101,102);
+
+  const vramPercentage = percentOf(smooth.vram_used,smooth.vram_total);
+  setValue("vramValue",smooth.vram_used === null ? null : smooth.vram_used * 1024,0);
+  setText("vramNote", `of ${format(smooth.vram_total,1)} GB`);
+  setBar("vramBar",vramPercentage);
+  setHealth("vramStatus",vramPercentage,85,95);
+
   setValue("cpuUsage",cpuUsage,0);
   setText("cpuClock", `${format(smooth.cpu_clock,0)} MHz`);
   setBar("cpuUsageBar",cpuUsage);
   setHealth("cpuUsageStatus",cpuUsage,85,96);
+
+  setValue("cpuTempValue",smooth.cpu_temperature,0);
+  setBar("cpuTempBar",percentOf(smooth.cpu_temperature,110));
+  setHealth("cpuTempStatus",smooth.cpu_temperature,settings.tempWarn,settings.tempDanger);
+  setAlert("cpuTemp",smooth.cpu_temperature,settings.tempWarn,settings.tempDanger);
 
   setValue("memoryUsed",smooth.ram_used,1);
   setText("memoryTotal",`${format(smooth.ram_total,1)} GB total`);
@@ -2142,7 +2239,11 @@ function render() {
     gpuLoad: gpuUsage,
     gpuTemp: gpuTemp,
     gpuPower: gpuPower,
+    hotspot: hotspot,
+    fan: smooth.gpu_fan_rpm,
+    vram: vramPercentage,
     cpuLoad: cpuUsage,
+    cpuTemp: smooth.cpu_temperature,
     memory: ramPercentage,
     fps: fps
   });

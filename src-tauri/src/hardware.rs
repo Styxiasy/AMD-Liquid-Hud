@@ -151,10 +151,16 @@ mod platform {
         cpu_max_mhz: Option<f64>,
     }
 
-    struct CpuTimes {
+    struct CpuSample {
+        at: std::time::Instant,
         idle: u64,
         kernel: u64,
         user: u64,
+    }
+
+    #[derive(Default)]
+    struct CpuTimes {
+        samples: std::collections::VecDeque<CpuSample>,
         usage: Option<f64>,
     }
 
@@ -175,14 +181,7 @@ mod platform {
     }
 
     fn cpu() -> &'static Mutex<CpuTimes> {
-        CPU.get_or_init(|| {
-            Mutex::new(CpuTimes {
-                idle: 0,
-                kernel: 0,
-                user: 0,
-                usage: None,
-            })
-        })
+        CPU.get_or_init(|| Mutex::new(CpuTimes::default()))
     }
 
     fn wide(value: &str) -> Vec<u16> {
@@ -523,6 +522,14 @@ mod platform {
         });
     }
 
+    /// Total processor time in use, the same figure Task Manager shows: every
+    /// logical processor counted, busy time over elapsed time, where busy is
+    /// kernel plus user minus idle (the kernel figure already contains idle).
+    ///
+    /// The window is a full second rather than whatever falls between two
+    /// polls, because a 250 ms slice of a spiky game load reads low and jumps
+    /// around. Samples are kept for a second and a half so the window survives
+    /// two windows asking at once, which is what the app does now.
     fn cpu_usage() -> Option<f64> {
         unsafe {
             let mut idle = FILETIME::default();
@@ -539,24 +546,44 @@ mod platform {
                 return None;
             }
 
-            let idle_now = filetime_to_u64(&idle);
-            let kernel_now = filetime_to_u64(&kernel);
-            let user_now = filetime_to_u64(&user);
+            let now = std::time::Instant::now();
+            let sample = CpuSample {
+                at: now,
+                idle: filetime_to_u64(&idle),
+                kernel: filetime_to_u64(&kernel),
+                user: filetime_to_u64(&user),
+            };
 
             let mut guard = cpu().lock().ok()?;
-            let previous = (guard.idle, guard.kernel, guard.user);
+            guard.samples.push_back(sample);
 
-            guard.idle = idle_now;
-            guard.kernel = kernel_now;
-            guard.user = user_now;
+            while guard.samples.len() > 2 {
+                let oldest = guard.samples.front().map(|entry| entry.at);
+                match oldest {
+                    Some(at) if now.duration_since(at) > Duration::from_millis(1500) => {
+                        guard.samples.pop_front();
+                    }
+                    _ => break,
+                }
+            }
 
-            if previous == (0, 0, 0) {
+            if guard.samples.len() < 2 {
                 return guard.usage;
             }
 
-            let idle_delta = idle_now.saturating_sub(previous.0);
-            let kernel_delta = kernel_now.saturating_sub(previous.1);
-            let user_delta = user_now.saturating_sub(previous.2);
+            let (base_at, base_idle, base_kernel, base_user) = {
+                let base = guard.samples.front()?;
+                (base.at, base.idle, base.kernel, base.user)
+            };
+
+            if now.duration_since(base_at) < Duration::from_millis(250) {
+                // Too short a window to mean anything; keep the last answer.
+                return guard.usage;
+            }
+
+            let idle_delta = sample.idle.saturating_sub(base_idle);
+            let kernel_delta = sample.kernel.saturating_sub(base_kernel);
+            let user_delta = sample.user.saturating_sub(base_user);
             let total = kernel_delta + user_delta;
 
             if total == 0 {

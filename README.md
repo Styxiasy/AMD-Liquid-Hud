@@ -162,6 +162,23 @@ there is no title bar and no outline of any kind.
 Settings: the gear button in the header, or right-click anywhere on the panel.
 In the game overlay strip, drag it by its body to move it.
 
+Readings (v2.8.0): GPU load, GPU temperature, GPU power, GPU hotspot, GPU fan
+speed, GPU memory in MB, CPU load, CPU temperature, RAM and game FPS. Each one
+has a switch under **Readings shown** and its own card, so the in-game strip
+shows exactly the ones you leave on.
+
+Two definitions, so the numbers can be compared honestly:
+
+- **CPU load** is the total processor time in use across every logical
+  processor, busy over elapsed, where busy is kernel plus user minus idle. That
+  is the figure Task Manager shows, measured over a full second.
+- **Game FPS** counts presents of the game in front, with the second event a
+  single frame can produce ignored (a Direct3D 9 game on Windows 10 presents
+  through the 9-on-12 layer and appears on both the D3D9 and DXGI providers).
+  What it cannot do is tell a frame the game queued from a frame the screen
+  showed, so a game that renders ahead of the display can read higher here than
+  in a driver-level overlay.
+
 Readings and looks (v2.5.0): switch each reading on or off, pick a font and a custom accent colour, show a last-minute graph on each reading, set the temperature and power levels where a reading turns amber and red, and use the Mini layout for just two numbers in a corner. The Size slider scales text and panel together.
 
 Styles (Settings > Style): Liquid glass (the original), Terminal, Blueprint, Capsule, Brutal and Carbon. Each changes shapes, type and how the accent is used; the accent colour picker applies to all of them.
@@ -240,7 +257,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.7.2_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.8.0_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,

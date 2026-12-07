@@ -66,9 +66,139 @@ pub fn stop() {
     platform::stop();
 }
 
+/// Counts presents into a frame rate.
+///
+/// The counting is separated from ETW so it can be proved with tests rather
+/// than argued about. Two rules matter:
+///
+/// * One frame can arrive as more than one event. A Direct3D 9 game on Windows
+///   10 presents through the 9-on-12 layer, so the same frame shows up once on
+///   the D3D9 provider and once on the DXGI provider, and some drivers emit the
+///   present twice. Any event that lands within DUPLICATE_MILLIS of the frame
+///   before it is the same frame and is not counted. The window is short enough
+///   that a real 500 fps stream still counts every frame.
+/// * The rate is frames over the elapsed time of the window, not a doubled or
+///   halved conversion of anything else.
+pub struct FrameCounter {
+    freq: i64,
+    span_ticks: i64,
+    duplicate_ticks: i64,
+    start_ticks: i64,
+    last_ticks: i64,
+    frames: u32,
+    duplicates: u32,
+}
+
+const WINDOW_MILLIS: i64 = 500;
+const DUPLICATE_MILLIS: i64 = 2;
+
+impl FrameCounter {
+    pub fn new(freq: i64) -> Self {
+        let freq = freq.max(1);
+        Self {
+            freq,
+            span_ticks: freq * WINDOW_MILLIS / 1000,
+            duplicate_ticks: freq * DUPLICATE_MILLIS / 1000,
+            start_ticks: 0,
+            last_ticks: 0,
+            frames: 0,
+            duplicates: 0,
+        }
+    }
+
+    /// One present. Returns the frame rate when a window has just closed.
+    pub fn push(&mut self, ticks: i64) -> Option<f64> {
+        if self.last_ticks != 0 && ticks >= self.last_ticks && ticks - self.last_ticks < self.duplicate_ticks
+        {
+            self.duplicates += 1;
+            return None;
+        }
+
+        self.last_ticks = ticks;
+
+        if self.start_ticks == 0 {
+            self.start_ticks = ticks;
+            self.frames = 1;
+            return None;
+        }
+
+        self.frames += 1;
+
+        if ticks - self.start_ticks < self.span_ticks {
+            return None;
+        }
+
+        let elapsed_ms = (ticks - self.start_ticks) as f64 * 1000.0 / self.freq as f64;
+        let frames = self.frames as f64;
+        self.frames = 0;
+        self.start_ticks = ticks;
+
+        if elapsed_ms <= 0.0 || frames < 1.0 {
+            return None;
+        }
+
+        Some(frames * 1000.0 / elapsed_ms)
+    }
+
+    pub fn duplicates(&self) -> u32 {
+        self.duplicates
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FrameCounter;
+
+    const FREQ: i64 = 10_000_000; // 10 MHz, the usual Windows value
+
+    fn run(rate: f64, millis: i64, duplicate_after_micros: Option<i64>) -> Option<f64> {
+        let mut counter = FrameCounter::new(FREQ);
+        let step = (FREQ as f64 / rate) as i64;
+        let mut last = None;
+        let mut ticks = 0i64;
+        while ticks <= FREQ * millis / 1000 {
+            last = counter.push(ticks).or(last);
+            if let Some(offset) = duplicate_after_micros {
+                // The same frame arriving a second time, from the other provider.
+                counter.push(ticks + offset * FREQ / 1_000_000);
+            }
+            ticks += step;
+        }
+        last
+    }
+
+    #[test]
+    fn sixty_frames_a_second_reads_sixty() {
+        let fps = run(60.0, 2000, None).expect("a rate");
+        assert!((fps - 60.0).abs() < 0.5, "{fps}");
+    }
+
+    #[test]
+    fn a_duplicate_event_does_not_double_the_rate() {
+        let fps = run(60.0, 2000, Some(200)).expect("a rate");
+        assert!((fps - 60.0).abs() < 0.5, "{fps}");
+    }
+
+    #[test]
+    fn uncapped_still_reads_its_own_rate() {
+        for rate in [144.0, 240.0, 500.0] {
+            let fps = run(rate, 2000, None).expect("a rate");
+            assert!((fps - rate).abs() < 2.0, "{rate} read as {fps}");
+        }
+    }
+
+    #[test]
+    fn a_real_frame_three_milliseconds_later_is_not_a_duplicate() {
+        let mut counter = FrameCounter::new(FREQ);
+        counter.push(0);
+        counter.push(FREQ / 1000 * 3); // 3 ms later
+        assert_eq!(counter.duplicates(), 0);
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod platform {
-    use super::{publish, FrameRate};
+    use super::{publish, FrameCounter, FrameRate};
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Mutex, OnceLock};
@@ -91,18 +221,47 @@ mod platform {
     const DXGI_PRESENT_START: u16 = 42;
     const D3D9_PRESENT_START: u16 = 1;
     const ENABLE_PROVIDER: u32 = 1;
-    const WINDOW_MILLIS: f64 = 500.0;
     const STALE_MILLIS: u64 = 2500;
 
-    struct Window {
-        start_ticks: i64,
-        frames: u32,
+    struct Tracked {
+        counter: FrameCounter,
+        dxgi: u32,
+        d3d9: u32,
     }
 
-    #[derive(Default)]
     struct Tracker {
-        windows: HashMap<u32, Window>,
+        windows: HashMap<u32, Tracked>,
         recent: HashMap<u32, (f64, Instant)>,
+        last_log: Instant,
+    }
+
+    impl Default for Tracker {
+        fn default() -> Self {
+            Self {
+                windows: HashMap::new(),
+                recent: HashMap::new(),
+                last_log: Instant::now(),
+            }
+        }
+    }
+
+    /// A short record of what the counter saw, so a wrong reading can be
+    /// explained from his machine instead of guessed at.
+    fn log_line(text: &str) {
+        use std::io::Write;
+        let Some(base) = std::env::var_os("LOCALAPPDATA") else {
+            return;
+        };
+        let mut path = std::path::PathBuf::from(base);
+        path.push("AMDLiquidHUD");
+        let _ = std::fs::create_dir_all(&path);
+        path.push("fps.log");
+        if std::fs::metadata(&path).map(|meta| meta.len() > 2_000_000).unwrap_or(false) {
+            return;
+        }
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(file, "{text}");
+        }
     }
 
     static TRACKER: OnceLock<Mutex<Tracker>> = OnceLock::new();
@@ -219,44 +378,51 @@ mod platform {
         let event = unsafe { &*record };
         let header = &event.EventHeader;
         let id = header.EventDescriptor.Id;
-        if id != DXGI_PRESENT_START && id != D3D9_PRESENT_START {
+
+        // The event number alone is not enough. Event 1 is a present only from
+        // the D3D9 provider, and 42 only from DXGI; and when a game presents
+        // through the 9-on-12 layer the same frame arrives on both.
+        let is_dxgi = header.ProviderId == DXGI_PROVIDER && id == DXGI_PRESENT_START;
+        let is_d3d9 = header.ProviderId == D3D9_PROVIDER && id == D3D9_PRESENT_START;
+        if !is_dxgi && !is_d3d9 {
             return;
         }
         let pid = header.ProcessId;
         if pid == 0 {
             return;
         }
-        count_present(pid, header.TimeStamp);
+        count_present(pid, header.TimeStamp, is_dxgi);
     }
 
-    fn count_present(pid: u32, ticks: i64) {
+    fn count_present(pid: u32, ticks: i64, is_dxgi: bool) {
         let Ok(mut tracker) = tracker().lock() else {
             return;
         };
-        let span = freq() * WINDOW_MILLIS as i64 / 1000;
 
         // Short-lived processes come and go; do not let their counters pile up.
         if tracker.windows.len() > 64 {
             tracker.windows.retain(|key, _| *key == pid);
         }
 
-        let window = tracker.windows.entry(pid).or_insert(Window {
-            start_ticks: ticks,
-            frames: 0,
+        let entry = tracker.windows.entry(pid).or_insert_with(|| Tracked {
+            counter: FrameCounter::new(freq()),
+            dxgi: 0,
+            d3d9: 0,
         });
-        window.frames += 1;
-        if ticks - window.start_ticks < span {
-            return;
+
+        if is_dxgi {
+            entry.dxgi += 1;
+        } else {
+            entry.d3d9 += 1;
         }
-        let elapsed_ms = (ticks - window.start_ticks) as f64 * 1000.0 / freq() as f64;
-        let frames = window.frames as f64;
-        window.frames = 0;
-        window.start_ticks = ticks;
-        if elapsed_ms <= 0.0 || frames < 1.0 {
+
+        let Some(fps) = entry.counter.push(ticks) else {
+            return;
+        };
+        if !fps.is_finite() || fps <= 0.0 {
             return;
         }
 
-        let fps = frames * 1000.0 / elapsed_ms;
         tracker.recent.insert(pid, (fps, Instant::now()));
         tracker
             .recent
@@ -285,6 +451,22 @@ mod platform {
                         frame_ms: 1000.0 / fps,
                     });
                 }
+            }
+        }
+
+        if tracker.last_log.elapsed() >= Duration::from_secs(5) {
+            tracker.last_log = Instant::now();
+            let (dxgi, d3d9, duplicates) = tracker
+                .windows
+                .get(&pid)
+                .map(|window| (window.dxgi, window.d3d9, window.counter.duplicates()))
+                .unwrap_or((0, 0, 0));
+            log_line(&format!(
+                "pid={pid} dxgi_events={dxgi} d3d9_events={d3d9} duplicates={duplicates} fps={fps:.1}"
+            ));
+            if let Some(window) = tracker.windows.get_mut(&pid) {
+                window.dxgi = 0;
+                window.d3d9 = 0;
             }
         }
     }
