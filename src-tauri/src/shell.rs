@@ -234,25 +234,37 @@ fn restore_main(app: &AppHandle) {
     let _ = window.unminimize();
 }
 
-/// Sizes and pins the overlay strip against the chosen screen edge.
+/// Sizes and pins the overlay strip against the top of the chosen screen edge.
+///
+/// The position is always worked out from the monitor, never remembered, so a
+/// strip whose height changes because a reading was switched on or off stays
+/// anchored at the top instead of growing around a centre point. A monitor that
+/// is no longer there falls back to the primary one, which is what keeps a
+/// stored side from leaving the strip off screen.
 pub fn place_overlay(window: &WebviewWindow, width: f64, height: f64, side: &str) {
     let monitor = match window.current_monitor() {
-        Ok(Some(monitor)) => monitor,
-        _ => return,
+        Ok(Some(monitor)) => Some(monitor),
+        _ => window.primary_monitor().ok().flatten(),
+    };
+
+    let Some(monitor) = monitor else {
+        return;
     };
 
     let scale = monitor.scale_factor();
     let screen = monitor.size();
     let origin = monitor.position();
-    let w = (width.max(120.0) * scale).round() as i32;
-    let h = (height.max(80.0) * scale).round() as i32;
     let margin = (10.0 * scale).round() as i32;
+    let w = ((width.max(120.0) * scale).round() as i32).min(screen.width as i32 - margin * 2);
+    let max_height = (screen.height as i32 - margin * 2).max(80);
+    let h = ((height.max(80.0) * scale).round() as i32).min(max_height);
     let x = if side == "left" {
         origin.x + margin
     } else {
         origin.x + screen.width as i32 - w - margin
     };
-    let y = origin.y + ((screen.height as i32 - h) / 2).max(0);
+    // Top of the chosen side, both sides.
+    let y = origin.y + margin;
 
     #[cfg(target_os = "windows")]
     {

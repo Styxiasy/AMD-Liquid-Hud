@@ -176,8 +176,8 @@ The app is now two windows, the way the tools it competes with work:
 
 - **The settings window** is the panel with the gear and the drawer. This is the
   one you configure.
-- **The in-game strip** is a separate window that lives over the game. It is
-  fixed in place, it cannot be clicked, dragged, focused or resized, and the
+- **The in-game strip** is a separate window that lives over the game, anchored
+  at the top of the chosen screen edge. It is fixed in place, it cannot be clicked, dragged, focused or resized, and the
   mouse passes straight through it to the game. It has no buttons at all.
 
 When a fullscreen game takes the foreground the settings window minimizes and
@@ -209,7 +209,7 @@ closes. Edits made while a profile is active belong to the profile.
 ## Game overlay
 
 `F9` switches the HUD into a narrow strip: one row per metric, pinned against
-the left or right screen edge, vertically centred, at its own opacity (62% by
+the left or right screen edge, anchored at the top, at its own opacity (62% by
 default, adjustable separately from the panel). Pick the edge and the opacity
 under **Game overlay** in the settings.
 
@@ -240,7 +240,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.7.1_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.7.2_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,
