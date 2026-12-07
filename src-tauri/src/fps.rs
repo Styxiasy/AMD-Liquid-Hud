@@ -135,7 +135,11 @@ impl FrameCounter {
         // it is not one of the frames that elapsed: a 60 Hz stream over 500 ms
         // is thirty frames, not thirty-one.
         let frames = self.frames.saturating_sub(1) as f64;
-        self.frames = 0;
+        // The closing frame opens the next window, exactly as the first frame
+        // opened this one: the next window starts at 1, not 0, or every window
+        // after the first loses its opening frame and reads low (60 Hz read as
+        // 58, 500 as 498).
+        self.frames = 1;
         self.start_ticks = ticks;
 
         if elapsed_ms <= 0.0 || frames < 1.0 {
