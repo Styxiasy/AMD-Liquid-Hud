@@ -141,7 +141,8 @@ jobs:
             echo "gh version: $(gh --version | head -1)"
             ALREADY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
               --jq '[.assets[].name] | join(",")' 2>/dev/null || true)
-            SETUP_NAME=$(basename "$SETUP")
+            SETUP_NAME=$(basename "$SETUP" | tr ' ' '.')
+            echo "installer asset name: $SETUP_NAME"
             if [ -n "$ALREADY" ]; then
               case ",$ALREADY," in
                 *",$SETUP_NAME,"*)
