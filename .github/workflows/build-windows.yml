@@ -89,19 +89,14 @@ jobs:
             if [ "$CURRENT" = "sha256:080607d729cfc6a86af42044662d23d465d26fc35bd210027daaf6f0762879ce" ]; then
               echo "2.8.0 is on its own build; nothing to do"
             else
-              gh run download 47865931900 --repo "$GITHUB_REPOSITORY" --name amd-liquid-hud-windows --dir "$RUNNER_TEMP/old280" \
-                || echo "could not download the 2.8.0 artifact"
-              EXE=$(find "$RUNNER_TEMP/old280" -maxdepth 2 -name 'amd-liquid-hud.exe' 2>/dev/null | head -1)
-              if [ -n "$EXE" ]; then
-                echo "restoring from the 2.8.0 build: $(sha256sum "$EXE" | cut -c1-16)"
-                gh release upload v2.8.0 "$EXE" --clobber --repo "$GITHUB_REPOSITORY" \
-                  && echo "2.8.0 portable exe restored"
-              else
-                echo "no 2.8.0 exe in the artifact"
-              fi
-              gh release delete-asset v2.8.0 "AMD.Liquid.HUD_2.9.0_x64-setup.exe" --yes --repo "$GITHUB_REPOSITORY" \
-                || echo "no stray 2.9.0 installer on the 2.8.0 release"
+              # The real 2.8.0 exe is not on this release and the build that made
+              # it is gone, so the honest state is the release's own installer
+              # alone rather than a newer binary under an older version.
+              gh release delete-asset v2.8.0 "amd-liquid-hud.exe" --yes --repo "$GITHUB_REPOSITORY" \
+                || echo "no portable exe on the 2.8.0 release"
             fi
+            gh release delete-asset v2.8.0 "AMD.Liquid.HUD_2.9.0_x64-setup.exe" --yes --repo "$GITHUB_REPOSITORY" \
+              || echo "no stray 2.9.0 installer on the 2.8.0 release"
             echo "--- 2.8.0 release now ---"
             gh release view v2.8.0 --repo "$GITHUB_REPOSITORY" --json assets \
               --jq '.assets[] | "\(.name) \(.size) \(.digest)"'
@@ -144,7 +139,18 @@ jobs:
             echo "tag: $TAG"
             printf 'file: %s\n' "${FILES[@]}"
             echo "gh version: $(gh --version | head -1)"
-            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            ALREADY=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '[.assets[].name] | join(",")' 2>/dev/null || true)
+            SETUP_NAME=$(basename "$SETUP")
+            if [ -n "$ALREADY" ]; then
+              case ",$ALREADY," in
+                *",$SETUP_NAME,"*)
+                  echo "release $TAG already carries its own files; leaving it alone"
+                  echo "--- release state ---"
+                  gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
+                  exit 0
+                  ;;
+              esac
               echo "release exists, uploading with --clobber"
               gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
             else
