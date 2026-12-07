@@ -547,15 +547,17 @@ mod platform {
             }
 
             let now = std::time::Instant::now();
-            let sample = CpuSample {
-                at: now,
-                idle: filetime_to_u64(&idle),
-                kernel: filetime_to_u64(&kernel),
-                user: filetime_to_u64(&user),
-            };
+            let idle_now = filetime_to_u64(&idle);
+            let kernel_now = filetime_to_u64(&kernel);
+            let user_now = filetime_to_u64(&user);
 
             let mut guard = cpu().lock().ok()?;
-            guard.samples.push_back(sample);
+            guard.samples.push_back(CpuSample {
+                at: now,
+                idle: idle_now,
+                kernel: kernel_now,
+                user: user_now,
+            });
 
             while guard.samples.len() > 2 {
                 let oldest = guard.samples.front().map(|entry| entry.at);
@@ -581,9 +583,9 @@ mod platform {
                 return guard.usage;
             }
 
-            let idle_delta = sample.idle.saturating_sub(base_idle);
-            let kernel_delta = sample.kernel.saturating_sub(base_kernel);
-            let user_delta = sample.user.saturating_sub(base_user);
+            let idle_delta = idle_now.saturating_sub(base_idle);
+            let kernel_delta = kernel_now.saturating_sub(base_kernel);
+            let user_delta = user_now.saturating_sub(base_user);
             let total = kernel_delta + user_delta;
 
             if total == 0 {
