@@ -11,6 +11,7 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: read
 
 concurrency:
   group: build-windows
@@ -64,13 +65,13 @@ jobs:
           npm run tauri build 2>&1 | Tee-Object -FilePath build.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # One-off repair. The 2.8.0 release was published by a workflow whose
-      # APP_VERSION was still pinned to 2.8.0, so the next build's files landed
-      # in the 2.8.0 release instead of a new one: the portable exe there was
-      # replaced with the newer binary and a newer installer was added. Put the
-      # real 2.8.0 exe back from that run's artifact and drop the installer that
-      # does not belong there. This step goes away with the next push.
-      - name: Repair the 2.8.0 release
+      # The 2.8.0 release was published by a workflow whose APP_VERSION was
+      # still pinned to 2.8.0, so the next build's files landed in it instead of
+      # a new release: its portable exe was replaced with the newer binary and a
+      # newer installer was added. This puts the real 2.8.0 exe back from that
+      # build's artifact and drops the installer that does not belong there, and
+      # does nothing at all once the release is on its own build again.
+      - name: Keep the 2.8.0 release on its own build
         id: repair
         if: success()
         continue-on-error: true
@@ -78,24 +79,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -o pipefail
+          # The runner runs bash with -e; every step here is allowed to fail on
+          # its own without ending the repair.
+          set +e
           {
-            gh run download 47865931900 --repo "$GITHUB_REPOSITORY" --name amd-liquid-hud-windows --dir "$RUNNER_TEMP/old280" \
-              || echo "could not download the 2.8.0 artifact"
-            EXE=$(find "$RUNNER_TEMP/old280" -maxdepth 2 -name 'amd-liquid-hud.exe' | head -1)
-            if [ -n "$EXE" ]; then
-              echo "restoring $(basename "$EXE") from the 2.8.0 build"
-              sha256sum "$EXE" | cut -c1-16
-              gh release upload v2.8.0 "$EXE" --clobber --repo "$GITHUB_REPOSITORY" \
-                && echo "2.8.0 portable exe restored"
+            CURRENT=$(gh release view v2.8.0 --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[] | select(.name == "amd-liquid-hud.exe") | .digest')
+            echo "2.8.0 portable exe: ${CURRENT:-missing}"
+            if [ "$CURRENT" = "sha256:080607d729cfc6a86af42044662d23d465d26fc35bd210027daaf6f0762879ce" ]; then
+              echo "2.8.0 is on its own build; nothing to do"
             else
-              echo "no 2.8.0 exe in the artifact"
+              gh run download 47865931900 --repo "$GITHUB_REPOSITORY" --name amd-liquid-hud-windows --dir "$RUNNER_TEMP/old280" \
+                || echo "could not download the 2.8.0 artifact"
+              EXE=$(find "$RUNNER_TEMP/old280" -maxdepth 2 -name 'amd-liquid-hud.exe' 2>/dev/null | head -1)
+              if [ -n "$EXE" ]; then
+                echo "restoring from the 2.8.0 build: $(sha256sum "$EXE" | cut -c1-16)"
+                gh release upload v2.8.0 "$EXE" --clobber --repo "$GITHUB_REPOSITORY" \
+                  && echo "2.8.0 portable exe restored"
+              else
+                echo "no 2.8.0 exe in the artifact"
+              fi
+              gh release delete-asset v2.8.0 "AMD.Liquid.HUD_2.9.0_x64-setup.exe" --yes --repo "$GITHUB_REPOSITORY" \
+                || echo "no stray 2.9.0 installer on the 2.8.0 release"
             fi
-            gh release delete-asset v2.8.0 "AMD.Liquid.HUD_2.9.0_x64-setup.exe" --yes --repo "$GITHUB_REPOSITORY" \
-              || echo "no stray 2.9.0 installer on the 2.8.0 release"
             echo "--- 2.8.0 release now ---"
             gh release view v2.8.0 --repo "$GITHUB_REPOSITORY" --json assets \
-              --jq '.assets[] | "\(.name) \(.size)"'
+              --jq '.assets[] | "\(.name) \(.size) \(.digest)"'
           } 2>&1 | tee repair.log
 
       # Publishing is best effort: a release hiccup must not hide a good build.
