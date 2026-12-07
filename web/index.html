@@ -1226,6 +1226,30 @@ body[data-layout="mini"] { cursor: grab; }
 body[data-layout="mini"][data-settings="open"] #overlay { width: min(300px,100vw); min-height: 600px; }
 body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { display: none; }
 
+/* The in-game strip is a fixed layer, not a window he can fiddle with: no
+   buttons, no drawer, no drag, and nothing that animates. The two drifting
+   blobs and the 30 px backdrop blur are the most expensive thing this page
+   draws, and over a running game that cost lands on his frames and on the
+   card's power delivery. */
+body[data-role="overlay"] .ambient,
+body[data-role="overlay"] header .actions,
+body[data-role="overlay"] header .source,
+body[data-role="overlay"] #settings,
+body[data-role="overlay"] .toast { display: none !important; }
+
+body[data-role="overlay"] *,
+body[data-role="overlay"] *::before,
+body[data-role="overlay"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+body[data-role="overlay"] #overlay,
+body[data-role="overlay"] .metric {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* Every layout needs room for the drawer, which has many sections. */
 body[data-settings="open"] #overlay { min-height: 640px; }
 
@@ -1719,6 +1743,13 @@ body[data-settings="open"] #overlay { min-height: 640px; }
 <script>
 "use strict";
 
+// Two windows, one page. The settings window owns the stored look; the overlay
+// window is the strip that lives over a game. Rust marks which one this is.
+const ROLE = (window.__HUD_ROLE === "overlay"
+  || new URLSearchParams(location.search).get("role") === "overlay")
+  ? "overlay" : "settings";
+document.body.dataset.role = ROLE;
+
 /* ---------------------------------------------------------
    Configuration
 --------------------------------------------------------- */
@@ -1829,6 +1860,13 @@ const DEMO_BASE = {
 --------------------------------------------------------- */
 
 let settings = loadSettings();
+
+// The strip is always the overlay layout, always click-through, and it never
+// writes the stored settings: the settings window is the only owner of those.
+if (ROLE === "overlay") {
+  settings.layout = "overlay";
+  settings.clickThrough = true;
+}
 let lastPanelLayout = "corner";
 let autoSwitched = false;
 let readings = { ...DEMO_BASE };
@@ -2355,11 +2393,8 @@ function loadSettingsFrom(saved) {
   return merged;
 }
 
-// While a game profile is active, edits belong to that profile. The look the
-// user had before the game started is what gets stored as the global look, so
-// a profile never leaks into it.
+// The program name of the game in front, and the profile being shown for it.
 let activeProfile = null;
-let baseLook = null;
 
 function pickLook(source) {
   const look = {};
@@ -2370,18 +2405,40 @@ function pickLook(source) {
 }
 
 function saveSettings() {
-  let toStore = settings;
-
-  if (activeProfile && baseLook) {
-    settings.profiles[activeProfile] = pickLook(settings);
-    toStore = { ...settings,...baseLook };
-  }
+  // The overlay window shows what it is told and stores nothing.
+  if (ROLE === "overlay") return;
 
   try {
-    localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(toStore));
+    localStorage.setItem("amd-liquid-hud-settings",JSON.stringify(settings));
   } catch {
     // Storage full or blocked: the settings still apply for this session.
   }
+
+  pushOverlay();
+}
+
+// What the strip should be showing right now: the normal look, or the profile
+// saved for the game in front.
+function overlayLook() {
+  const profile = activeProfile && settings.profiles[activeProfile];
+
+  if (!profile) return settings;
+
+  return { ...settings,...profile,show: { ...settings.show,...(profile.show || {}) } };
+}
+
+let overlayPushTimer = null;
+
+function pushOverlay() {
+  if (ROLE === "overlay" || !getInvoke()) return;
+
+  if (overlayPushTimer) clearTimeout(overlayPushTimer);
+
+  // A slider drag fires many changes; one push per 120 ms is plenty.
+  overlayPushTimer = setTimeout(() => {
+    overlayPushTimer = null;
+    invokeOptional("sync_settings",{ json: JSON.stringify(overlayLook()) });
+  },120);
 }
 
 function hexToRgb(hex) {
@@ -2527,6 +2584,15 @@ function requestFit() {
     const pin = key !== lastPinKey;
     lastPinKey = key;
 
+    if (ROLE === "overlay") {
+      invokeOptional("fit_overlay",{
+        width: Math.ceil(box.width),
+        height: Math.ceil(box.height),
+        side: settings.overlaySide
+      });
+      return;
+    }
+
     invokeOptional("fit_window",{
       width: Math.ceil(box.width),
       height: Math.ceil(box.height),
@@ -2559,11 +2625,13 @@ $("#closeSettings").addEventListener("click",() => {
 // overlay strip where the header is tiny.
 window.addEventListener("contextmenu",event => {
   event.preventDefault();
+  if (ROLE === "overlay") return;
   setSettingsOpen(true);
 });
 
 // In the overlay strip the whole panel is a drag handle, not just the header.
 window.addEventListener("mousedown",event => {
+  if (ROLE === "overlay") return;
   if (event.button !== 0 || (settings.layout !== "overlay" && settings.layout !== "mini")) return;
   if (event.target.closest("button,input,select,label,#settings")) return;
 
@@ -2623,6 +2691,9 @@ $$("[data-show]").forEach(box => {
 
     settings.show = next;
     saveSettings();
+    // The frame-timing session is the heaviest thing here; it stops with the
+    // FPS reading rather than running all the time.
+    invokeOptional("set_fps_wanted",{ enabled: next.fps });
     applySettings();
   });
 });
@@ -2707,6 +2778,7 @@ $("#sideChoices").addEventListener("click",event => {
 $("#autoOverlay").addEventListener("change",event => {
   settings.autoOverlay = event.target.checked;
   saveSettings();
+  invokeOptional("set_game_switch",{ enabled: settings.autoOverlay });
 });
 
 $("#blurToggle").addEventListener("change",event => {
@@ -2896,31 +2968,17 @@ function hotkeyLabel(hotkey) {
 
 let currentGame = "";
 
-function applyProfile(exe) {
-  const profile = settings.profiles[exe];
-  if (!profile) return false;
-
-  if (!activeProfile) baseLook = pickLook(settings);
-  activeProfile = exe;
-  autoSwitched = false;
-  // Run the stored values through the same checks as the saved settings.
-  const checked = loadSettingsFrom({ ...settings,...profile });
-  const merged = { ...settings };
-  PROFILE_KEYS.forEach(key => { merged[key] = checked[key]; });
-  settings = merged;
-  applySettings();
-  toast(`Profile: ${exe}`);
-  return true;
+function gameStarted(exe) {
+  currentGame = exe;
+  activeProfile = exe && settings.profiles[exe] ? exe : null;
+  pushOverlay();
+  renderProfiles();
 }
 
-function leaveProfile() {
-  if (!activeProfile) return;
-
-  const restored = baseLook;
+function gameEnded() {
   activeProfile = null;
-  baseLook = null;
-  if (restored) settings = { ...settings,...restored };
-  applySettings();
+  pushOverlay();
+  renderProfiles();
 }
 
 function listenForGames() {
@@ -2928,43 +2986,36 @@ function listenForGames() {
 
   if (!events?.listen) return;
 
+  if (ROLE === "overlay") {
+    // The settings window decides the look, including a per-game profile; the
+    // strip only shows it. Rust decides when the strip is visible.
+    events.listen("settings-changed",event => {
+      try {
+        const incoming = loadSettingsFrom(JSON.parse(event.payload));
+        incoming.layout = "overlay";
+        incoming.clickThrough = true;
+        settings = incoming;
+        applySettings();
+      } catch (error) {
+        // A malformed push leaves the strip showing what it already had.
+      }
+    }).catch(() => {});
+    return;
+  }
+
   events.listen("game-activity",event => {
     const payload = event.payload || {};
-    const active = payload.active === true;
-    const exe = typeof payload.exe === "string" ? payload.exe : "";
 
-    if (active && exe) {
-      currentGame = exe;
-      $("#profileExe").value = $("#profileExe").value || exe;
+    if (payload.active === true) {
+      const exe = typeof payload.exe === "string" ? payload.exe : "";
+      if (exe) {
+        currentGame = exe;
+        if (!$("#profileExe").value) $("#profileExe").value = exe;
+      }
+      gameStarted(exe);
+    } else {
+      gameEnded();
     }
-
-    if (active) {
-      if (activeProfile && activeProfile !== exe) leaveProfile();
-      if (exe && applyProfile(exe)) return;
-    } else if (activeProfile) {
-      leaveProfile();
-      return;
-    }
-
-    if (!settings.autoOverlay) return;
-
-    if (active && settings.layout !== "overlay") {
-      lastPanelLayout = settings.layout;
-      settings.layout = "overlay";
-      autoSwitched = true;
-      applySettings();
-      toast(`Game detected. ${hotkeyLabel(settings.hotkey)} leaves the overlay.`);
-    } else if (!active && settings.layout === "overlay" && autoSwitched) {
-      // Only undo a switch the page made itself. An overlay the user chose with
-      // the hotkey stays until they leave it.
-      settings.layout = lastPanelLayout;
-      autoSwitched = false;
-      applySettings();
-    }
-  }).catch(() => {});
-
-  events.listen("hotkey-toggle",() => {
-    toggleOverlayLayout();
   }).catch(() => {});
 }
 
@@ -3108,7 +3159,10 @@ function renderProfiles() {
     remove.type = "button";
     remove.textContent = "Delete";
     remove.addEventListener("click",() => {
-      if (activeProfile === exe) leaveProfile();
+      if (activeProfile === exe) {
+        activeProfile = null;
+        pushOverlay();
+      }
       delete settings.profiles[exe];
       saveSettings();
       renderProfiles();
@@ -3141,10 +3195,15 @@ $("#profileSave").addEventListener("click",() => {
 refreshHotkeyButton();
 renderProfiles();
 
-if (getInvoke()) {
+// These belong to the settings window alone. The strip must not open a second
+// CSV file, re-register the hotkey or ask about the logon task.
+if (getInvoke() && ROLE === "settings") {
   sendHotkey();
   refreshAutostart();
   if (settings.csvLog) applyCsvLog(true);
+  invokeOptional("set_game_switch",{ enabled: settings.autoOverlay });
+  invokeOptional("set_fps_wanted",{ enabled: settings.show.fps });
+  pushOverlay();
 }
 
 invokeOptional("set_always_on_top",{

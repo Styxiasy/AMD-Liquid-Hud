@@ -148,7 +148,10 @@ mod imp {
 
                 if now != was {
                     was = now.clone();
-                    let _ = app.emit("game-activity", now);
+                    // The windows move before the page hears about it: a game
+                    // starting must not wait for a repaint.
+                    crate::shell::game_changed(&app, was.active, was.exe.clone());
+                    let _ = app.emit("game-activity", was.clone());
                 }
             }
         });

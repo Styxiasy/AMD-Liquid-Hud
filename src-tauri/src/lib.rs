@@ -12,8 +12,7 @@ mod csvlog;
 mod fps;
 mod game;
 mod hardware;
-
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+mod shell;
 
 /// Runs before the page's own scripts. It does two things the page expects from
 /// its Tauri host: it supplies the bundled fonts (the page's own @import points
@@ -37,6 +36,9 @@ const INIT_SCRIPT: &str = r#"
 
   function fit() {
     try {
+      // Only the settings window asks to be sized to its panel. The overlay
+      // window is sized by the page's own fit_overlay call.
+      if (window.__HUD_ROLE !== 'settings') return false;
       if (!window.__TAURI__ || !window.__TAURI__.core) return false;
       var panel = document.querySelector('#overlay');
       if (!panel) return false;
@@ -211,6 +213,40 @@ fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<bool
     Ok(true)
 }
 
+/// The overlay page reports the size of the strip, and the window is moved to
+/// the chosen screen edge at that size without ever being activated.
+#[tauri::command]
+fn fit_overlay(window: tauri::WebviewWindow, width: f64, height: f64, side: Option<String>) {
+    shell::place_overlay(&window, width, height, &side.unwrap_or_else(|| "right".to_string()));
+}
+
+/// Hands the overlay window the look the settings window is currently showing,
+/// so a per-game profile can be applied without touching the stored settings.
+#[tauri::command]
+fn sync_settings(app: tauri::AppHandle, json: String) {
+    use tauri::Emitter;
+    let _ = app.emit_to(shell::OVERLAY, "settings-changed", json);
+}
+
+/// Whether a game in front should move the windows out of the way. On by
+/// default; the page's switch only exists to turn it off.
+#[tauri::command]
+fn set_game_switch(enabled: bool) {
+    shell::set_game_switch(enabled);
+}
+
+/// The frame-timing session costs the most of anything in this app, so it runs
+/// only while a game is in front and the FPS reading is switched on.
+#[tauri::command]
+fn set_fps_wanted(enabled: bool) {
+    shell::set_fps_wanted(enabled);
+}
+
+#[tauri::command]
+fn overlay_visible() -> bool {
+    shell::overlay_shown()
+}
+
 /// Sizes the window to the panel the interface is showing, and in the game
 /// overlay layout pins it against the chosen screen edge. The interface hides
 /// its DEMO/USER-MODE badge below a 470 px viewport, so the window never goes
@@ -311,6 +347,9 @@ mod hotkey {
                     && down(VK_MENU.0 as i32) == (mods & 2 != 0)
                     && down(VK_SHIFT.0 as i32) == (mods & 4 != 0);
                 if down_now && !was_down {
+                    // The hotkey shows and hides the in-game strip. Doing it
+                    // here, in Rust, means it works whatever has the focus.
+                    crate::shell::toggle_overlay(&app);
                     let _ = app.emit("hotkey-toggle", true);
                 }
                 was_down = down_now;
@@ -367,7 +406,6 @@ pub fn run() {
     autostart::offer_once(std::env::args().any(|value| value == "--autostart"));
 
     hardware::start();
-    fps::start();
     adlx::start();
     cputemp::start();
 
@@ -383,26 +421,21 @@ pub fn run() {
             csv_log_path,
             autostart_status,
             set_autostart,
-            set_hotkey
+            set_hotkey,
+            fit_overlay,
+            sync_settings,
+            set_game_switch,
+            set_fps_wanted,
+            overlay_visible
         ])
         .setup(|app| {
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("AMD Liquid HUD")
-                .inner_size(480.0, 359.0)
-                .min_inner_size(220.0, 160.0)
-                .decorations(false)
-                .transparent(true)
-                .always_on_top(true)
-                .resizable(true)
-                // No system shadow. With the CSS frame off as well, there is
-                // no line or halo around the window at all.
-                .shadow(false)
-                .center()
-                .visible(false)
-                .initialization_script(INIT_SCRIPT)
-                .build()?;
+            let handle = app.handle().clone();
+            let main_script = format!("window.__HUD_ROLE='settings';{INIT_SCRIPT}");
+            let overlay_script = format!("window.__HUD_ROLE='overlay';{INIT_SCRIPT}");
 
-            window.show()?;
+            shell::build_main(&handle, main_script)?;
+            shell::build_overlay(&handle, overlay_script)?;
+
             hotkey::watch(app.handle().clone());
             hotkey::watch_toggle(app.handle().clone());
             game::watch(app.handle().clone());
@@ -413,7 +446,19 @@ pub fn run() {
 
     // Closing the window ends the app; the ETW session has to go with it or it
     // is left behind for the next launch to clean up.
-    app.run(|_handle, event| {
+    app.run(|handle, event| {
+        // The settings window is the app. Closing it must end everything,
+        // including the overlay window, which has no close button of its own.
+        if let tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { .. },
+            ..
+        } = &event
+        {
+            if label.as_str() == shell::MAIN {
+                handle.exit(0);
+            }
+        }
         if matches!(event, tauri::RunEvent::Exit) {
             fps::stop();
             adlx::stop();

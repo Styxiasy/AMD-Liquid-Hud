@@ -168,6 +168,26 @@ Keys: `F9` game overlay on and off (changeable under **System**, and it works
 while a game is in front), `F10` click-through, `F11` next layout, `F12` next
 theme.
 
+## Two windows (v2.7.0)
+
+The app is now two windows, the way the tools it competes with work:
+
+- **The settings window** is the panel with the gear and the drawer. This is the
+  one you configure.
+- **The in-game strip** is a separate window that lives over the game. It is
+  fixed in place, it cannot be clicked, dragged, focused or resized, and the
+  mouse passes straight through it to the game. It has no buttons at all.
+
+When a fullscreen game takes the foreground the settings window minimizes and
+the strip appears on its own. When the game ends the strip disappears and the
+settings window comes back without stealing the focus. The overlay hotkey shows
+and hides the strip at any time, including inside a game.
+
+The strip draws no animated background and no backdrop blur: over a running
+game those cost frames and can make the card whine. The frame-timing session
+behind the FPS reading also runs only while a game is in front and the FPS
+reading is switched on, instead of for as long as the app is open.
+
 System (v2.6.0): **Start with Windows** creates or removes the logon task - it
 asks Windows for administrator approval, because the task runs elevated.
 **Overlay hotkey** records any key combination; a bare key must be a function
@@ -216,7 +236,7 @@ temperature, hotspot, power, fan and clock values.
 1. Download the latest build from the
    [Releases page](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
    - `amd-liquid-hud.exe`, portable, no installation
-   - `AMD.Liquid.HUD_2.6.0_x64-setup.exe`, the installer
+   - `AMD.Liquid.HUD_2.7.0_x64-setup.exe`, the installer
 2. Run it. If Windows reports a missing WebView2 runtime, install the free
    Microsoft Edge WebView2 runtime and start the app again.
 3. The gear button opens the settings: layout, theme, frame, background, blur,
@@ -274,7 +294,8 @@ else changes; the app simply runs with the permissions you gave it.
 ## Project layout
 
 ```
-web/index.html              the interface (v2.6.0 adds System settings and per-game profiles)
+web/index.html              the interface (both windows; v2.7.0 splits the strip out)
+src-tauri/src/shell.rs       the two windows and the passive in-game strip
 web/fonts.css, web/fonts/   the two fonts, bundled so the look holds offline
 src-tauri/src/lib.rs        window commands, click-through, window sizing and edge pinning
 src-tauri/src/cputemp.rs     CPU temperature through PawnIO (optional)
