@@ -14,7 +14,8 @@
 // ever calls set_focus, and the settings window is only minimized, never
 // focused, while a game is in front.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const MAIN: &str = "main";
@@ -29,6 +30,23 @@ static GAME_SWITCH: AtomicBool = AtomicBool::new(true);
 static FPS_WANTED: AtomicBool = AtomicBool::new(true);
 static GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static OVERLAY_SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// The game window the strip belongs to, as a raw HWND, or 0 when no game has
+/// the foreground. The strip is only ever shown over that window.
+static GAME_WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// Whether the strip should be on screen at all: a game took the foreground
+/// and the hotkey has not hidden it since.
+static WANTED: AtomicBool = AtomicBool::new(false);
+/// The game window's client area on screen, in physical pixels. The strip is
+/// laid out inside it, so it stays on the game when the game moves.
+static ANCHOR: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+/// The last size and edge the page asked for, kept so the strip can be put back
+/// on the game window when it moves without waiting for a repaint.
+static GEOMETRY: Mutex<Option<(f64, f64, String)>> = Mutex::new(None);
+/// Where the strip was last put. The foreground watcher runs four times a
+/// second, and a window that is already in the right place should not be moved
+/// again for nothing.
+static PLACED: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
 
 pub fn set_game_switch(enabled: bool) {
     GAME_SWITCH.store(enabled, Ordering::Relaxed);
@@ -49,6 +67,10 @@ pub fn sync_fps() {
     }
 }
 
+/// The settings window is a normal program window: a real title bar with
+/// minimize, maximize and close, a taskbar button, its own place in Alt-Tab,
+/// and no always-on-top. It is the app he can go back to; the strip is the part
+/// that has to behave like a HUD.
 pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(
         app,
@@ -58,13 +80,10 @@ pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<Webview
     .title("AMD Liquid HUD")
     .inner_size(480.0, 359.0)
     .min_inner_size(220.0, 160.0)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
+    .decorations(true)
+    .transparent(false)
+    .always_on_top(false)
     .resizable(true)
-    // No system shadow. With the CSS frame off as well, there is no line or
-    // halo around the window at all.
-    .shadow(false)
     .center()
     .visible(false)
     .initialization_script(&init_script)
@@ -103,36 +122,93 @@ pub fn build_overlay(app: &AppHandle, init_script: String) -> tauri::Result<Webv
     Ok(window)
 }
 
-/// Called by the game watcher whenever the fullscreen window in front changes.
+/// Called by the game watcher when the fullscreen window in front changes.
+/// It moves the settings window out of the way and records the game window the
+/// strip belongs to; the foreground watcher decides whether the strip is on
+/// screen, so a window that is not the game never has a strip over it.
 pub fn game_changed(app: &AppHandle, active: bool, exe: Option<String>) {
     GAME_ACTIVE.store(active, Ordering::Relaxed);
     sync_fps();
 
-    if !GAME_SWITCH.load(Ordering::Relaxed) {
-        return;
+    if GAME_SWITCH.load(Ordering::Relaxed) {
+        if active {
+            WANTED.store(true, Ordering::Relaxed);
+            minimize_main(app);
+        } else {
+            WANTED.store(false, Ordering::Relaxed);
+            restore_main(app);
+        }
+    } else if !active {
+        WANTED.store(false, Ordering::Relaxed);
     }
 
-    if active {
-        minimize_main(app);
-        show_overlay(app);
-    } else {
-        hide_overlay(app);
-        restore_main(app);
-    }
-
+    sync_overlay(app);
     let _ = exe;
 }
 
+/// Records the game window the strip is attached to. Zero means no game.
+pub fn set_game_window(hwnd: isize) {
+    GAME_WINDOW.store(hwnd, Ordering::Relaxed);
+}
+
+/// Shows the strip only while its game window has the foreground, and lays it
+/// out inside that window so it follows the game instead of the desktop.
+/// Called every 250 ms, and whenever the game or the hotkey changes the wish.
+#[cfg(target_os = "windows")]
+pub fn sync_overlay(app: &AppHandle) {
+    let wanted = WANTED.load(Ordering::Relaxed);
+    let hwnd = GAME_WINDOW.load(Ordering::Relaxed);
+
+    let anchor = if hwnd != 0 && raw::owns_foreground(hwnd) {
+        raw::client_area(hwnd)
+    } else {
+        None
+    };
+
+    if let Ok(mut slot) = ANCHOR.lock() {
+        *slot = anchor;
+    }
+
+    if wanted && anchor.is_some() {
+        if !OVERLAY_SHOWN.load(Ordering::Relaxed) {
+            show_overlay(app);
+        }
+        replace_overlay(app);
+    } else if OVERLAY_SHOWN.load(Ordering::Relaxed) {
+        hide_overlay(app);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn sync_overlay(_app: &AppHandle) {}
+
+/// Watches which window has the foreground, so the strip can follow its game
+/// and get out of the way of everything else. Cheap: one query every 250 ms.
+pub fn watch_foreground(app: AppHandle) {
+    #[cfg(target_os = "windows")]
+    {
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            sync_overlay(&app);
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+    }
+}
+
 /// One key, two jobs. With no game in front, a minimized settings window is
-/// what he is most likely missing, so the hotkey brings it back. With the
-/// settings window in view, it shows and hides the strip.
+/// what he is most likely missing, so the hotkey brings it back. Inside a game
+/// it shows and hides the strip.
 pub fn hotkey(app: &AppHandle) {
     if !GAME_ACTIVE.load(Ordering::Relaxed) && main_minimized(app) {
         restore_main(app);
         return;
     }
 
-    toggle_overlay(app);
+    WANTED.store(!WANTED.load(Ordering::Relaxed), Ordering::Relaxed);
+    sync_overlay(app);
 }
 
 fn main_minimized(app: &AppHandle) -> bool {
@@ -148,14 +224,6 @@ fn main_minimized(app: &AppHandle) -> bool {
     }
 
     window.is_minimized().unwrap_or(false)
-}
-
-pub fn toggle_overlay(app: &AppHandle) {
-    if OVERLAY_SHOWN.load(Ordering::Relaxed) {
-        hide_overlay(app);
-    } else {
-        show_overlay(app);
-    }
 }
 
 pub fn show_overlay(app: &AppHandle) {
@@ -234,41 +302,69 @@ fn restore_main(app: &AppHandle) {
     let _ = window.unminimize();
 }
 
-/// Sizes and pins the overlay strip against the top of the chosen screen edge.
+/// Sizes and pins the overlay strip against the top of the chosen edge.
 ///
-/// The position is always worked out from the monitor, never remembered, so a
-/// strip whose height changes because a reading was switched on or off stays
-/// anchored at the top instead of growing around a centre point. A monitor that
-/// is no longer there falls back to the primary one, which is what keeps a
-/// stored side from leaving the strip off screen.
+/// The area it is laid out in is the game window's client area while a game is
+/// in front, and the monitor otherwise. Working from the window means the strip
+/// stays on the game when the game moves, and a strip that is taller than the
+/// window is cut down to fit instead of running off it. The position is always
+/// worked out fresh, never remembered, so a strip whose height changes because
+/// a reading was switched on or off stays anchored at the top instead of
+/// growing around a centre point.
 pub fn place_overlay(window: &WebviewWindow, width: f64, height: f64, side: &str) {
-    let monitor = match window.current_monitor() {
-        Ok(Some(monitor)) => Some(monitor),
-        _ => window.primary_monitor().ok().flatten(),
+    if let Ok(mut slot) = GEOMETRY.lock() {
+        *slot = Some((width, height, side.to_string()));
+    }
+
+    let anchor = ANCHOR.lock().ok().and_then(|slot| *slot);
+
+    let (origin_x, origin_y, screen_w, screen_h, scale) = match anchor {
+        Some((x, y, w, h)) => {
+            let scale = window.scale_factor().unwrap_or(1.0);
+            (x, y, w.max(1), h.max(1), scale)
+        }
+        None => {
+            let monitor = match window.current_monitor() {
+                Ok(Some(monitor)) => Some(monitor),
+                _ => window.primary_monitor().ok().flatten(),
+            };
+
+            let Some(monitor) = monitor else {
+                return;
+            };
+
+            let size = monitor.size();
+            let origin = monitor.position();
+            (
+                origin.x,
+                origin.y,
+                size.width as i32,
+                size.height as i32,
+                monitor.scale_factor(),
+            )
+        }
     };
 
-    let Some(monitor) = monitor else {
-        return;
-    };
-
-    let scale = monitor.scale_factor();
-    let screen = monitor.size();
-    let origin = monitor.position();
     let margin = (10.0 * scale).round() as i32;
-    let w = ((width.max(120.0) * scale).round() as i32).min(screen.width as i32 - margin * 2);
-    let max_height = (screen.height as i32 - margin * 2).max(80);
-    let h = ((height.max(80.0) * scale).round() as i32).min(max_height);
-    let x = if side == "left" {
-        origin.x + margin
-    } else {
-        origin.x + screen.width as i32 - w - margin
-    };
-    // Top of the chosen side, both sides.
-    let y = origin.y + margin;
+    let w = ((width.max(120.0) * scale).round() as i32).min((screen_w - margin * 2).max(120));
+    let h = ((height.max(80.0) * scale).round() as i32).min((screen_h - margin * 2).max(80));
+    let (x, y) = strip_position(
+        (origin_x, origin_y, screen_w, screen_h),
+        w,
+        h,
+        side,
+        margin,
+    );
 
     #[cfg(target_os = "windows")]
     {
         if let Some(hwnd) = raw::hwnd_of(window) {
+            if let Ok(mut slot) = PLACED.lock() {
+                if *slot == Some((x, y, w, h)) {
+                    return;
+                }
+                *slot = Some((x, y, w, h));
+            }
             raw::place(hwnd, x, y, w, h);
             return;
         }
@@ -281,15 +377,93 @@ pub fn place_overlay(window: &WebviewWindow, width: f64, height: f64, side: &str
     ));
 }
 
+/// Where the strip goes inside the area it belongs to: the top of the chosen
+/// edge, and always inside that area even when the strip is bigger than it.
+fn strip_position(
+    area: (i32, i32, i32, i32),
+    width: i32,
+    height: i32,
+    side: &str,
+    margin: i32,
+) -> (i32, i32) {
+    let (area_x, area_y, area_w, area_h) = area;
+    let x = if side == "left" {
+        area_x + margin
+    } else {
+        area_x + area_w - width - margin
+    };
+    let y = area_y + margin;
+
+    let max_x = (area_x + area_w - width - margin).max(area_x);
+    let max_y = (area_y + area_h - height - margin).max(area_y);
+
+    (x.clamp(area_x, max_x), y.clamp(area_y, max_y))
+}
+
+/// Puts the strip back where it belongs without the page having to ask again.
+fn replace_overlay(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(OVERLAY) else {
+        return;
+    };
+
+    let geometry = GEOMETRY.lock().ok().and_then(|slot| slot.clone());
+    if let Some((width, height, side)) = geometry {
+        place_overlay(&window, width, height, &side);
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod raw {
     use tauri::WebviewWindow;
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongW, SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MINIMIZE,
-        SW_SHOWNOACTIVATE, SW_RESTORE, IsIconic, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        ClientToScreen, GetClientRect, GetForegroundWindow, GetWindowLongW, IsWindowVisible,
+        SetWindowLongW, SetWindowPos, ShowWindow, GWL_EXSTYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MINIMIZE, SW_SHOWNOACTIVATE, SW_RESTORE,
+        IsIconic, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
+
+    /// Whether the window with this handle is the one the user is looking at.
+    /// The strip is only shown while that is true, which is what keeps it off
+    /// every other window on the desktop.
+    pub fn owns_foreground(hwnd: isize) -> bool {
+        unsafe {
+            let foreground = GetForegroundWindow();
+            !foreground.0.is_null() && foreground.0 as isize == hwnd
+        }
+    }
+
+    /// The window's client area in screen pixels: where the game's picture is,
+    /// without its frame or title bar.
+    pub fn client_area(hwnd: isize) -> Option<(i32, i32, i32, i32)> {
+        unsafe {
+            let handle = HWND(hwnd as *mut core::ffi::c_void);
+            if !IsWindowVisible(handle).as_bool() {
+                return None;
+            }
+
+            let mut rect = RECT::default();
+            if GetClientRect(handle, &mut rect).is_err() {
+                return None;
+            }
+
+            let width = rect.right - rect.left;
+            let height = rect.bottom - rect.top;
+            if width < 2 || height < 2 {
+                return None;
+            }
+
+            let mut corner = POINT {
+                x: rect.left,
+                y: rect.top,
+            };
+            if !ClientToScreen(handle, &mut corner).as_bool() {
+                return None;
+            }
+
+            Some((corner.x, corner.y, width, height))
+        }
+    }
 
     pub fn hwnd_of(window: &WebviewWindow) -> Option<HWND> {
         let raw = window.hwnd().ok()?.0;
@@ -370,5 +544,43 @@ mod raw {
                 SWP_NOACTIVATE | SWP_NOZORDER,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_position;
+
+    /// A 1080p monitor at the origin.
+    const SCREEN: (i32, i32, i32, i32) = (0, 0, 1920, 1080);
+
+    #[test]
+    fn the_right_edge_sits_ten_pixels_from_the_right_and_the_top() {
+        assert_eq!(strip_position(SCREEN, 260, 420, "right", 10), (1650, 10));
+    }
+
+    #[test]
+    fn the_left_edge_sits_ten_pixels_from_the_left_and_the_top() {
+        assert_eq!(strip_position(SCREEN, 260, 420, "left", 10), (10, 10));
+    }
+
+    #[test]
+    fn a_second_monitor_offsets_the_strip_with_its_own_origin() {
+        let second = (1920, 0, 1920, 1080);
+        assert_eq!(strip_position(second, 260, 420, "right", 10), (3570, 10));
+        assert_eq!(strip_position(second, 260, 420, "left", 10), (1930, 10));
+    }
+
+    #[test]
+    fn a_window_shorter_than_the_strip_keeps_it_inside_the_window() {
+        let short = (0, 0, 1920, 300);
+        assert_eq!(strip_position(short, 260, 420, "right", 10).1, 0);
+        assert_eq!(strip_position(short, 260, 420, "left", 10).1, 0);
+    }
+
+    #[test]
+    fn a_window_narrower_than_the_strip_keeps_it_inside_the_window() {
+        let narrow = (0, 0, 200, 800);
+        assert_eq!(strip_position(narrow, 260, 420, "right", 10).0, 0);
     }
 }

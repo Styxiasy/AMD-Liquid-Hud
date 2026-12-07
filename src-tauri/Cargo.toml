@@ -1,6 +1,6 @@
 [package]
 name = "amd-liquid-hud"
-version = "2.8.0"
+version = "2.9.0"
 description = "AMD Liquid HUD overlay with user-mode hardware readings"
 authors = ["Mohammed Sabry"]
 edition = "2021"

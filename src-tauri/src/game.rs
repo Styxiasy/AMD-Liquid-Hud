@@ -33,6 +33,10 @@ mod imp {
     struct Activity {
         active: bool,
         exe: Option<String>,
+        /// The game window itself, so the strip can be tied to it. Not sent to
+        /// the page: it is a handle, and only Rust uses it.
+        #[serde(skip)]
+        hwnd: isize,
     }
 
     /// File name of the program that owns a window, lower-cased. Asking for a
@@ -73,7 +77,7 @@ mod imp {
             let foreground = GetForegroundWindow();
 
             if foreground.0.is_null() {
-                return Some(Activity { active: false, exe: None });
+                return Some(Activity { active: false, exe: None, hwnd: 0 });
             }
 
             // The HUD itself is never a game.
@@ -86,25 +90,25 @@ mod imp {
             }
 
             if !IsWindowVisible(foreground).as_bool() {
-                return Some(Activity { active: false, exe: None });
+                return Some(Activity { active: false, exe: None, hwnd: 0 });
             }
 
             // Palettes and other tool windows are never games.
             let style = GetWindowLongW(foreground, GWL_EXSTYLE) as u32;
             if style & WS_EX_TOOLWINDOW.0 != 0 {
-                return Some(Activity { active: false, exe: None });
+                return Some(Activity { active: false, exe: None, hwnd: 0 });
             }
 
             let mut rect = RECT::default();
             if GetWindowRect(foreground, &mut rect).is_err() {
-                return Some(Activity { active: false, exe: None });
+                return Some(Activity { active: false, exe: None, hwnd: 0 });
             }
 
             let width = rect.right - rect.left;
             let height = rect.bottom - rect.top;
 
             if width < 640 || height < 360 {
-                return Some(Activity { active: false, exe: None });
+                return Some(Activity { active: false, exe: None, hwnd: 0 });
             }
 
             let monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
@@ -114,7 +118,7 @@ mod imp {
             };
 
             if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return Some(Activity { active: false, exe: None });
+                return Some(Activity { active: false, exe: None, hwnd: 0 });
             }
 
             let screen_width = info.rcMonitor.right - info.rcMonitor.left;
@@ -131,13 +135,14 @@ mod imp {
             Some(Activity {
                 active,
                 exe: if active { program_name(foreground) } else { None },
+                hwnd: if active { foreground.0 as isize } else { 0 },
             })
         }
     }
 
     pub fn watch(app: tauri::AppHandle) {
         thread::spawn(move || {
-            let mut was = Activity { active: false, exe: None };
+            let mut was = Activity { active: false, exe: None, hwnd: 0 };
 
             while RUNNING.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(2500));
@@ -150,6 +155,7 @@ mod imp {
                     was = now.clone();
                     // The windows move before the page hears about it: a game
                     // starting must not wait for a repaint.
+                    crate::shell::set_game_window(was.hwnd);
                     crate::shell::game_changed(&app, was.active, was.exe.clone());
                     let _ = app.emit("game-activity", was.clone());
                 }

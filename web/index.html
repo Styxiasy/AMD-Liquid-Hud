@@ -1236,6 +1236,20 @@ body[data-layout="mini"][data-settings="open"] .metric:not([data-mini]) { displa
    a layout that pins it to a screen edge. */
 body[data-role="settings"] .choice[data-layout="overlay"] { display: none; }
 
+/* The settings window is a normal program window: its title bar carries
+   minimize, maximize and close, so the panel drops its own copy of those two
+   buttons. The backdrop is opaque because the window is no longer transparent,
+   and the rounded panel would otherwise show the desktop colour at its
+   corners. The strip is untouched by any of this. */
+body[data-role="settings"] {
+  background: #0b0d12;
+}
+
+body[data-role="settings"] #minimizeButton,
+body[data-role="settings"] #closeButton {
+  display: none;
+}
+
 body[data-role="overlay"] .ambient,
 body[data-role="overlay"] header .actions,
 body[data-role="overlay"] header .source,
@@ -1645,8 +1659,10 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
 
       <p class="note" style="margin-top:8px">
-        The strip is its own window, pinned to the top of the chosen edge at its own
-        opacity. The overlay hotkey (F9 by default, changeable under System) shows and hides it. It sits
+        The strip is its own window, pinned to the top of the chosen edge of the game
+        window. It only appears while the game has the foreground and hides the moment you
+        switch to another window or close the game. The overlay hotkey (F9 by default,
+        changeable under System) shows and hides it inside a game. It sits
         above borderless windowed games; a game in exclusive fullscreen hides every
         other window, so switch the game to borderless windowed to see it.
       </p>

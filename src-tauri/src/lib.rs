@@ -444,6 +444,7 @@ pub fn run() {
             hotkey::watch(app.handle().clone());
             hotkey::watch_toggle(app.handle().clone());
             game::watch(app.handle().clone());
+            shell::watch_foreground(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
