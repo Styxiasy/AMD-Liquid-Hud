@@ -1666,6 +1666,11 @@ body[data-settings="open"] #overlay { min-height: 640px; }
         above borderless windowed games; a game in exclusive fullscreen hides every
         other window, so switch the game to borderless windowed to see it.
       </p>
+
+      <p class="note" id="exclusiveNote" hidden style="margin-top:8px">
+        Set the game to Borderless (or Windowed Fullscreen) to see the strip: it has taken
+        the display exclusively, so nothing can be drawn over it.
+      </p>
     </div>
 
     <div class="settings-section">
@@ -3135,8 +3140,17 @@ function listenForGames() {
     return;
   }
 
+  function setExclusiveNote(exclusive) {
+    const note = $("#exclusiveNote");
+    if (!note || note.hidden === !exclusive) return;
+    note.hidden = !exclusive;
+    requestFit();
+  }
+
   events.listen("game-activity",event => {
     const payload = event.payload || {};
+
+    setExclusiveNote(payload.active === true && payload.exclusive === true);
 
     if (payload.active === true) {
       const exe = typeof payload.exe === "string" ? payload.exe : "";

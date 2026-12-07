@@ -31,6 +31,10 @@ static FPS_WANTED: AtomicBool = AtomicBool::new(true);
 static GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static OVERLAY_SHOWN: AtomicBool = AtomicBool::new(false);
 
+/// Whether the game in front has taken the display for itself. Nothing of ours
+/// can be drawn over that, so the strip stays hidden instead of being shown
+/// where he cannot see it.
+static EXCLUSIVE: AtomicBool = AtomicBool::new(false);
 /// The game window the strip belongs to, as a raw HWND, or 0 when no game has
 /// the foreground. The strip is only ever shown over that window.
 static GAME_WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -126,8 +130,9 @@ pub fn build_overlay(app: &AppHandle, init_script: String) -> tauri::Result<Webv
 /// It moves the settings window out of the way and records the game window the
 /// strip belongs to; the foreground watcher decides whether the strip is on
 /// screen, so a window that is not the game never has a strip over it.
-pub fn game_changed(app: &AppHandle, active: bool, exe: Option<String>) {
+pub fn game_changed(app: &AppHandle, active: bool, exclusive: bool, exe: Option<String>) {
     GAME_ACTIVE.store(active, Ordering::Relaxed);
+    EXCLUSIVE.store(exclusive, Ordering::Relaxed);
     sync_fps();
 
     if GAME_SWITCH.load(Ordering::Relaxed) {
@@ -169,7 +174,7 @@ pub fn sync_overlay(app: &AppHandle) {
         *slot = anchor;
     }
 
-    if wanted && anchor.is_some() {
+    if wanted && anchor.is_some() && !EXCLUSIVE.load(Ordering::Relaxed) {
         if !OVERLAY_SHOWN.load(Ordering::Relaxed) {
             show_overlay(app);
         }
