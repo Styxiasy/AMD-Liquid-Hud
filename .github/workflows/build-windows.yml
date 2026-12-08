@@ -205,7 +205,10 @@ jobs:
             Stop-Here "the install did not put the app in $machineDir"
           }
           Say "PASS installed into $machineDir"
-          if (Test-Path $userDir) { Stop-Here "the old per-user folder is still there: $userDir" }
+          if (Test-Path $userDir) {
+            $left = @(Get-ChildItem -Force $userDir -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+            Stop-Here "the old per-user folder is still there: $userDir (contents: $(if ($left) { $left -join ', ' } else { 'empty' }))"
+          }
           Say 'PASS the old per-user folder is gone'
           if (Test-Path $userKey) { Stop-Here 'the old per-user uninstall entry is still there' }
           Say 'PASS the old per-user entry is gone'

@@ -59,9 +59,18 @@
     IntOp $R1 $R1 + 1
     StrCpy $R2 "$R0" $R1 -$R1
     StrCmp $R2 "\${name}" 0 ${label}
+    ; Contents, then the folder itself, then a second try. Windows can hold a
+    ; handle on a folder for a moment after the last file in it closes, and a
+    ; single RMDir then leaves the empty folder behind: the last build of this
+    ; hook removed the files and left the folder, and the proof caught it.
     ${If} ${FileExists} "$R0\*.*"
       RMDir /r "$R0"
     ${EndIf}
+    ${If} ${FileExists} "$R0\*.*"
+      Sleep 1000
+      RMDir /r "$R0"
+    ${EndIf}
+    RMDir "$R0"
   ${Else}
     DetailPrint "No per-user app data folder to clean."
   ${EndIf}
