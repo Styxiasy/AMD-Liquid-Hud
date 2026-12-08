@@ -209,7 +209,8 @@ explained instead of guessed at:
   must live where only an administrator can put a file. That is why the app
   installs per machine into Program Files rather than into your own folder, why
   the portable copy is refused the task, and why installing over an old per-user
-  build deletes it instead of running the uninstaller inside it. No code from a
+  build leaves it alone instead of running the uninstaller inside it or
+  deleting its folder. No code from a
   folder you can write to is executed with administrator rights anywhere in the
   install, the upgrade or the uninstall.
 - **The logon task is registered from memory.** Its definition goes to the Task

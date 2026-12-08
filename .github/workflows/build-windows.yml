@@ -1,5 +1,4 @@
 name: Build Windows app
-# 3.1.2 release notes: bullet length is checked below, so a long bullet fails the release step.
 
 on:
   push:
@@ -81,11 +80,13 @@ jobs:
       # installs the build, plants the logon task the app itself would create,
       # then uninstalls silently and asserts the program, its entry, its data
       # (both folders: the installer's own and the one the app writes to) and
-      # the task are all gone. Nothing planted there is executed by the install:
-      # the old per-user folder, its shortcuts and its registry entries are
-      # removed by the installer itself. It also proves the move from a per-user
-      # install: a leftover per-user entry, folder and task must be taken by the
-      # install rather than sitting next to the new one.
+      # the task are all gone. Nothing planted there is executed by the install,
+      # and since 3.1.3 nothing in a user-writable folder is deleted by it
+      # either: a planted per-user install, and the user data folders with
+      # junctions inside them, must all be exactly as they were after the
+      # install over the old copy and after the uninstall, while the program,
+      # the machine entry, the task and the shortcuts the installer owns are
+      # gone. A second pass proves the same on a fresh install.
       - name: Prove the installer and the uninstaller
         id: uninstall
         if: success()
@@ -158,6 +159,19 @@ jobs:
             $global:LASTEXITCODE = 0
             return $code -eq 0
           }
+          function Machine-Entry-Count {
+            $found = 0
+            foreach ($root in @(
+              'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+              'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+              if (Test-Path $root) {
+                $found += @(Get-ChildItem $root | Where-Object {
+                  (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName -eq $appName
+                }).Count
+              }
+            }
+            return $found
+          }
           function Entry-Count {
             $roots = @(
               'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
@@ -220,60 +234,55 @@ jobs:
             Stop-Here "the install did not put the app in $machineDir"
           }
           Say "PASS installed into $machineDir"
-          if (Test-Path $userDir) {
-            $left = @(Get-ChildItem -Force $userDir -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-            Stop-Here "the old per-user folder is still there: $userDir (contents: $(if ($left) { $left -join ', ' } else { 'empty' }))"
+
+          # From 3.1.3 the installer deletes nothing in a folder the user can
+          # write to. Everything planted above must therefore still be exactly
+          # as it was, and the old program must not have been run or replaced.
+          $unTouched = (Test-Path (Join-Path $userDir 'uninstall.exe')) -and
+            (((Get-Content -Raw -Path (Join-Path $userDir 'amd-liquid-hud.exe')) -replace '\s+$','') -eq 'stale build')
+          if (-not $unTouched) { Stop-Here 'the install changed the old per-user folder' }
+          $linkItem = Get-Item -Force (Join-Path $userDir 'nested' 'link') -ErrorAction SilentlyContinue
+          if (-not $linkItem -or -not ($linkItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Stop-Here 'the junction inside the old folder was removed or replaced by the install'
           }
-          Say 'PASS the old per-user folder is gone'
           if (-not (Test-Path (Join-Path $sentinelDir 'sentinel.txt')) -or
               -not (Test-Path (Join-Path $sentinelDir 'deep' 'sentinel2.txt'))) {
             Stop-Here 'the install deleted through the junction: the sentinel is gone'
           }
-          Say 'PASS the junction was removed as a link and the sentinel is untouched'
-          # The new install writes an entry of its own under the same name, and
-          # the same shortcut names, so presence alone proves nothing: what
-          # proves the old one is gone is that nothing still points into the old
-          # folder, and that the planted text shortcuts were replaced.
-          if (Test-Path $userKey) {
-            $keyProps = Get-ItemProperty -Path $userKey -ErrorAction SilentlyContinue
-            Say "entry at the old key now: uninstall=[$($keyProps.UninstallString)]"
-            if ("$($keyProps.UninstallString)" -like "*$userDir*" -or "$($keyProps.InstallLocation)" -like "*$userDir*") {
-              Stop-Here 'the old per-user uninstall entry is still there'
-            }
+          Say 'PASS the old per-user folder, its junction and the sentinel are untouched by the install'
+          $keyProps = Get-ItemProperty -Path $userKey -ErrorAction SilentlyContinue
+          if (-not $keyProps -or "$($keyProps.UninstallString)" -notlike "*$userDir*") {
+            Stop-Here 'the install changed the old per-user uninstall entry'
           }
-          Say 'PASS the old per-user entry is gone'
-          $shell = New-Object -ComObject WScript.Shell
+          if (-not (Test-Path $userAppKey)) { Stop-Here 'the install removed the old per-user app key' }
+          if (-not (Get-ItemProperty -Path $userRun -Name $appName -ErrorAction SilentlyContinue)) {
+            Stop-Here 'the install removed the old Run value'
+          }
           foreach ($lnk in @($userLink, $userDesktopLink)) {
-            if (-not (Test-Path $lnk)) { continue }
-            if ((Get-Content -Raw -Path $lnk -ErrorAction SilentlyContinue) -eq "shortcut`r`n") {
-              Stop-Here "the planted old shortcut is still there: $lnk"
-            }
-            $resolved = "$($shell.CreateShortcut($lnk).TargetPath)"
-            Say "shortcut $lnk points at [$resolved]"
-            if ($resolved -like "$userDir*") {
-              Stop-Here "a shortcut still points into the old folder: $lnk -> $resolved"
+            if (((Get-Content -Raw -Path $lnk -ErrorAction SilentlyContinue) -replace '\s+$','') -ne 'shortcut') {
+              Stop-Here "the install changed the old shortcut: $lnk"
             }
           }
-          Say 'PASS the old shortcuts are gone'
-          if (Test-Path $userAppKey) { Stop-Here "the old app registry key is still there: $userAppKey" }
-          if (Get-ItemProperty -Path $userRun -Name $appName -ErrorAction SilentlyContinue) {
-            Stop-Here 'the old Run value is still there'
-          }
-          Say 'PASS the old registry entries are gone'
+          Say 'PASS the old per-user registry entries and shortcuts are untouched by the install'
+          # The one old thing the installer does remove is the scheduled task: it
+          # would otherwise start the old folder's program at sign-in, elevated.
           if (Task-Exists) { Stop-Here 'the logon task of the old build survived the install' }
           Say 'PASS the old logon task is gone'
-          $count = Entry-Count
-          if ($count -ne 1) { Stop-Here "expected one uninstall entry, found $count" }
-          Say 'PASS exactly one uninstall entry'
-          # Where the entry lives is part of the upgrade path: an install into
-          # Program Files registers for the machine, and an uninstall looks there.
-          $machineEntry = @(
+          $count = Machine-Entry-Count
+          if ($count -ne 1) { Stop-Here "expected one machine uninstall entry, found $count" }
+          $machineKey = @(
             'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
             'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
-          ) | Where-Object { Test-Path (Join-Path $_ $appName) }
-          if (-not $machineEntry) { Stop-Here 'the install over the old copy did not register under HKLM' }
-          if (Test-Path $userKey) { Stop-Here 'the install over the old copy registered under HKCU' }
-          Say 'PASS the entry is registered for the machine and not for the user'
+          ) | ForEach-Object { Join-Path $_ $appName } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $machineProps = Get-ItemProperty -Path $machineKey
+          Say "machine entry: $machineKey uninstall=[$($machineProps.UninstallString)]"
+          if ("$($machineProps.UninstallString)" -notlike "*$machineDir*") {
+            Stop-Here 'the machine entry does not point into Program Files'
+          }
+          Say 'PASS one entry registered for the machine, pointing into Program Files'
+          $ownKey = "HKLM:\Software\$appName"
+          $ownKeyBefore = Test-Path $ownKey
+          Say "installer's own key $ownKey present before uninstall: $ownKeyBefore"
 
           # The task the app creates for itself, pointing at the installed exe,
           # and settings the app would have written.
@@ -293,13 +302,30 @@ jobs:
           Set-Content -Path (Join-Path $sentinelUn 'sentinel.txt') -Value 'must survive'
           $roamDir = Join-Path $env:APPDATA 'com.mohammedsabry.amdliquidhud'
           New-Item -ItemType Directory -Force -Path $roamDir | Out-Null
+          Set-Content -Path (Join-Path $roamDir 'settings.txt') -Value 'settings'
           foreach ($d in @($dataDir, $logDir, $roamDir)) {
             cmd /c mklink /J "$(Join-Path $d 'link')" "$sentinelUn" | Out-Null
           }
           Say 'planted a junction inside each data folder, pointing at a sentinel folder'
 
+          # Asked to delete the app data, as the user might tick the box. The
+          # uninstaller must still delete none of it.
           $uninstaller = Join-Path $machineDir 'uninstall.exe'
           if (-not (Test-Path $uninstaller)) { Stop-Here 'the install registered no uninstaller' }
+          function Assert-Data-Kept([string]$when) {
+            foreach ($f in @(
+              (Join-Path $dataDir 'marker.txt'), (Join-Path $roamDir 'settings.txt'),
+              (Join-Path $logDir 'adlx.log'), (Join-Path $logDir 'logs' 'readings-2026-01-01-000000.csv'),
+              (Join-Path $sentinelUn 'sentinel.txt'))) {
+              if (-not (Test-Path $f)) { Stop-Here "$when deleted user data: $f" }
+            }
+            foreach ($d in @($dataDir, $logDir, $roamDir)) {
+              $l = Get-Item -Force (Join-Path $d 'link') -ErrorAction SilentlyContinue
+              if (-not $l -or -not ($l.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                Stop-Here "$when removed or replaced the junction in $d"
+              }
+            }
+          }
           $remover = Start-Process -FilePath $uninstaller -ArgumentList '/S', '/DELETEAPPDATA' -PassThru -Wait
           Say "uninstaller exit code: $($remover.ExitCode)"
           if (-not (Wait-For { -not (Test-Path $machineDir) } 180)) {
@@ -310,20 +336,22 @@ jobs:
           Say 'PASS the program file is gone'
           if (Task-Exists) { Stop-Here 'the uninstall left the logon task behind' }
           Say 'PASS the logon task is gone'
-          $count = Entry-Count
-          if ($count -ne 0) { Stop-Here "the uninstall left $count uninstall entries" }
-          Say 'PASS no uninstall entry is left'
-          if (Test-Path $dataDir) { Stop-Here "the uninstall left the app data behind: $dataDir" }
-          Say 'PASS the app data is gone'
-          if (Test-Path $logDir) { Stop-Here "the uninstall left the log folder behind: $logDir" }
-          Say 'PASS the readings and log folder is gone'
-          if (Test-Path $roamDir) { Stop-Here "the uninstall left the roaming data behind: $roamDir" }
-          if (-not (Test-Path (Join-Path $sentinelUn 'sentinel.txt'))) {
-            Stop-Here 'the uninstall deleted through a junction: the sentinel is gone'
-          }
-          Say 'PASS the junctions were removed as links and the sentinel is untouched'
+          $count = Machine-Entry-Count
+          if ($count -ne 0) { Stop-Here "the uninstall left $count machine uninstall entries" }
+          Say 'PASS no machine uninstall entry is left'
+          if ($ownKeyBefore -and (Test-Path $ownKey)) { Stop-Here "the uninstall left the installer's own key: $ownKey" }
+          Say 'PASS the installer''s own registry key is gone'
+          Assert-Data-Kept 'the uninstall'
+          Say 'PASS the uninstall deleted no user data, left every junction in place and left the sentinel untouched'
+
           # A second pass with nothing planted: the path a new user takes. The
-          # machine is clean again after the uninstall above.
+          # test removes the old per-user plants itself first, since the installer
+          # no longer does.
+          Remove-Item -Force -Recurse -ErrorAction SilentlyContinue -Path @($userKey, $userAppKey)
+          Remove-ItemProperty -Path $userRun -Name $appName -ErrorAction SilentlyContinue
+          Remove-Item -Force -ErrorAction SilentlyContinue -Path @($userLink, $userDesktopLink)
+          cmd /c rmdir "$(Join-Path $userDir 'nested' 'link')" | Out-Null
+          Remove-Item -Force -Recurse -ErrorAction SilentlyContinue -Path $userDir
           Say 'second pass: a fresh install with no earlier copy'
           $fresh = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
           Say "fresh installer exit code: $($fresh.ExitCode)"
@@ -331,14 +359,11 @@ jobs:
             Stop-Here "the fresh install did not put the app in $machineDir"
           }
           Say 'PASS fresh install: the app is in Program Files'
-          $machineEntry = @(
-            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
-            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
-          ) | Where-Object { Test-Path (Join-Path $_ $appName) }
-          if (-not $machineEntry) { Stop-Here 'the fresh install did not register under HKLM' }
+          if ((Machine-Entry-Count) -ne 1) { Stop-Here 'the fresh install did not register one entry under HKLM' }
           if (Test-Path $userKey) { Stop-Here 'the fresh install registered under HKCU' }
           Say 'PASS fresh install: the entry is under HKLM and not HKCU'
           if (Test-Path $userDir) { Stop-Here 'the fresh install created the old per-user folder' }
+          Assert-Data-Kept 'the fresh install'
           $lnks = @(
             $userLink, $userDesktopLink,
             (Join-Path $env:ProgramData ('Microsoft\Windows\Start Menu\Programs\' + $appName + '.lnk')),
@@ -357,15 +382,13 @@ jobs:
           if (-not (Wait-For { -not (Test-Path $machineDir) } 180)) {
             Stop-Here "the fresh uninstall left $machineDir behind"
           }
-          if ((Entry-Count) -ne 0) { Stop-Here 'the fresh uninstall left an uninstall entry' }
+          if ((Machine-Entry-Count) -ne 0) { Stop-Here 'the fresh uninstall left an uninstall entry' }
           if (Task-Exists) { Stop-Here 'the fresh uninstall left a logon task' }
           foreach ($lnk in $lnks) {
             if (Test-Path $lnk) { Stop-Here "the fresh uninstall left a shortcut: $lnk" }
           }
-          if ((Test-Path $dataDir) -or (Test-Path $logDir) -or (Test-Path $roamDir)) {
-            Stop-Here 'the fresh uninstall left a data or log folder'
-          }
-          Say 'PASS fresh install and uninstall leave nothing behind'
+          Assert-Data-Kept 'the fresh uninstall'
+          Say 'PASS fresh install and uninstall: the program, entry, task and shortcuts are gone and user data is untouched'
           Say 'PASS every check on the fresh install, the upgrade and the uninstall'
           # Every assertion above passed; end on a success code of our own
           # rather than leaving the step to inherit one from a tool.
