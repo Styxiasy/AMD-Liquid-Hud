@@ -55,10 +55,10 @@ the same.
 Ten readings, each with its own card, its own switch, and a place in the strip:
 
 <p align="center">
-  <img src="docs/readings-modes.png" width="700" alt="One reading, GPU temperature, shown three ways: with its last minute drawn as a line beside the number, with the plain fill bar under it, and with the number alone">
+  <img src="docs/readings-modes.png" width="500" alt="One reading, GPU temperature, shown three ways: with its last minute drawn as a line beside the number, with the plain fill bar under it, and with the number alone">
 </p>
 
-<p align="center"><sub>The same card with its last minute as a line, as a fill bar, and as the number alone.</sub></p>
+<p align="center"><sub>The same card with its last minute as a line, as a fill bar, and as the number alone, from top to bottom.</sub></p>
 
 | Reading | Where it comes from |
 | --- | --- |
