@@ -321,6 +321,13 @@ jobs:
               --jq '[.assets[].name] | join(",")' 2>/dev/null || true)
             SETUP_NAME=$(basename "$SETUP" | tr ' ' '.')
             echo "installer asset name: $SETUP_NAME"
+            # gh refuses an unknown --json field, and "isLatest" is not one on
+            # this version, so the latest release is asked for separately.
+            state() {
+              echo "latest release on the repo: $(gh release list --limit 1 --repo "$GITHUB_REPOSITORY" \
+                --json tagName --jq '.[0].tagName' 2>/dev/null || echo unknown)"
+              gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease,assets
+            }
             if [ -n "$ALREADY" ]; then
               case ",$ALREADY," in
                 *",$SETUP_NAME,"*)
@@ -341,12 +348,12 @@ jobs:
                     echo "a rebuild embeds a new timestamp, so this is normal for an unchanged version;"
                     echo "see docs/release-bytes.md"
                     echo "--- release state ---"
-                    gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
+                    state
                     exit 0
                   fi
                   echo "installer bytes match the published ones; nothing to upload"
                   echo "--- release state ---"
-                  gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
+                  state
                   exit 0
                   ;;
               esac
@@ -359,7 +366,7 @@ jobs:
                 --notes-file "$NOTES_FILE"
             fi
             echo "--- release state ---"
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
+            state
           } 2>&1 | tee release.log
 
       - name: Upload artifact

@@ -8,4 +8,4 @@ The publish step has three cases, and only the first can mean something went wro
 - **The release exists and the rebuilt installer matches it byte for byte.** It applies the notes from `docs/release-notes/<tag>.md` and uploads nothing.
 - **The release exists and the rebuilt installer differs.** It still applies the notes, because the notes come from a committed file and are the intended state of the page, then prints both digests and a line saying the release is already published and its bytes are frozen. Nothing is uploaded. The build stays green, because nothing went wrong: this is what an unchanged version looks like when it is rebuilt.
 
-The state it prints after every case carries `isDraft` and `isLatest`, so a release that slipped to draft or stopped being the latest is visible in the log.
+The state it prints after every case carries `isDraft` and `isPrerelease`, and names the latest release on the repository, so a release that slipped to draft, or stopped being the latest, is visible in the log.
