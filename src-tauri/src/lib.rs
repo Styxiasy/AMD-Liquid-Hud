@@ -110,8 +110,11 @@ const INIT_SCRIPT: &str = r#"
 
 /* ----------------------------- commands ----------------------------- */
 
+/// `async` on purpose: Tauri runs a plain command on the thread that draws the
+/// window, and this one reads the performance counters and appends a log row.
+/// While a game is running that work landed between two frames of the overlay.
 #[tauri::command]
-fn get_hardware_stats(window: tauri::WebviewWindow) -> Result<hardware::HardwareStats, String> {
+async fn get_hardware_stats(window: tauri::WebviewWindow) -> Result<hardware::HardwareStats, String> {
     if !hardware::is_supported() {
         return Err("User-mode hardware readings are available on Windows only".to_string());
     }
@@ -132,9 +135,11 @@ fn csv_log_path() -> String {
     csvlog::path().unwrap_or_default()
 }
 
-/// Whether the logon task exists.
+/// Whether the logon task exists. `async` for the same reason: it runs
+/// schtasks, which is a process launch, and that is not work for the thread
+/// that draws the overlay.
 #[tauri::command]
-fn autostart_status() -> bool {
+async fn autostart_status() -> bool {
     autostart::is_registered()
 }
 
@@ -142,7 +147,7 @@ fn autostart_status() -> bool {
 /// when this copy is not elevated Windows shows its own approval prompt for an
 /// elevated copy that does the work. The page asks again for the status after.
 #[tauri::command]
-fn set_autostart(enabled: bool) -> Result<String, String> {
+async fn set_autostart(enabled: bool) -> Result<String, String> {
     #[cfg(target_os = "windows")]
     {
         if !enabled && !autostart::is_registered() {

@@ -141,6 +141,9 @@ mod platform {
         gpu_usage: Option<f64>,
         vram_used_bytes: Option<u64>,
         cpu_perf_pct: Option<f64>,
+        /// The adapter the load figure was read from, so the memory figure can
+        /// be read from the same one.
+        adapter: Option<String>,
     }
 
     #[derive(Default, Clone)]
@@ -418,7 +421,9 @@ mod platform {
             .unwrap_or(false)
     }
 
-    fn gpu_usage_from(values: &[(String, f64)]) -> Option<f64> {
+    /// The busiest adapter's engine load, and which adapter that was. The
+    /// second half is what lets the memory figure describe the same card.
+    fn gpu_usage_from(values: &[(String, f64)]) -> Option<(String, f64)> {
         use std::collections::HashMap;
 
         let mut only_3d: HashMap<&str, f64> = HashMap::new();
@@ -435,23 +440,50 @@ mod platform {
         }
 
         let source = if only_3d.is_empty() { &any_engine } else { &only_3d };
-        let busiest = source
-            .values()
-            .copied()
-            .fold(None::<f64>, |acc, value| Some(acc.map_or(value, |best| best.max(value))))?;
-
-        Some(busiest.clamp(0.0, 100.0))
+        source
+            .iter()
+            .fold(None::<(&str, f64)>, |best, (luid, value)| match best {
+                Some((_, most)) if most >= *value => best,
+                _ => Some((*luid, *value)),
+            })
+            .map(|(luid, value)| (luid.to_string(), value.clamp(0.0, 100.0)))
     }
 
-    fn vram_used_from(values: &[(String, f64)]) -> Option<u64> {
-        let mut best: Option<f64> = None;
-        for (_, value) in values {
+    /// Dedicated memory in use on one adapter.
+    ///
+    /// The instances of this counter are one per adapter, named by its LUID, so
+    /// the figure for an adapter is the sum of the instances that carry its
+    /// LUID. Taking the largest value in the array, as this did before, reports
+    /// whichever adapter happens to hold the most, whatever the load figure is
+    /// describing: with an APU and a graphics card in the same machine the two
+    /// numbers on the panel could come from different cards. Reading the
+    /// adapter the load came from means both describe one card.
+    fn vram_used_from(values: &[(String, f64)], adapter: Option<&str>) -> Option<u64> {
+        use std::collections::HashMap;
+
+        let mut per_luid: HashMap<&str, f64> = HashMap::new();
+        for (instance, value) in values {
             if *value <= 0.0 {
                 continue;
             }
-            best = Some(best.map_or(*value, |current: f64| current.max(*value)));
+            let Some(luid) = luid_of(instance) else { continue };
+            *per_luid.entry(luid).or_insert(0.0) += *value;
         }
-        best.map(|bytes| bytes as u64)
+
+        let largest = per_luid
+            .values()
+            .copied()
+            .fold(None::<f64>, |best, value| {
+                Some(best.map_or(value, |most: f64| most.max(value)))
+            });
+
+        // The adapter the load came from; if it reported no memory this round,
+        // the busiest one rather than nothing.
+        let chosen = adapter
+            .and_then(|luid| per_luid.get(luid).copied())
+            .or(largest);
+
+        chosen.map(|bytes| bytes as u64)
     }
 
     fn collect(query: PDH_HQUERY, engines: PDH_HCOUNTER, memory: PDH_HCOUNTER, perf: PDH_HCOUNTER) {
@@ -463,10 +495,17 @@ mod platform {
             let mut next = Live::default();
 
             if let Some(values) = read_counter_array(engines) {
-                next.gpu_usage = gpu_usage_from(&values);
+                if let Some((adapter, usage)) = gpu_usage_from(&values) {
+                    next.gpu_usage = Some(usage);
+                    next.adapter = Some(adapter);
+                }
             }
             if let Some(values) = read_counter_array(memory) {
-                next.vram_used_bytes = vram_used_from(&values);
+                // The same adapter the load came from, or the last one seen if
+                // this round reported no engines.
+                let previous = live().lock().ok().and_then(|guard| guard.adapter.clone());
+                let adapter = next.adapter.clone().or(previous);
+                next.vram_used_bytes = vram_used_from(&values, adapter.as_deref());
             }
             if let Some(values) = read_counter_array(perf) {
                 if let Some((_, value)) = values.first() {
@@ -486,6 +525,9 @@ mod platform {
                 }
                 if next.cpu_perf_pct.is_none() {
                     next.cpu_perf_pct = guard.cpu_perf_pct;
+                }
+                if next.adapter.is_none() {
+                    next.adapter = guard.adapter.clone();
                 }
                 *guard = next;
             }
@@ -678,6 +720,84 @@ mod platform {
             vram_clock: extras.vram_clock.map(|value| value.round()),
             game_fps: frame.map(|rate| (rate.fps * 10.0).round() / 10.0),
             frame_time: frame.map(|rate| (rate.frame_ms * 10.0).round() / 10.0),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn instance(luid: &str, phys: u32) -> String {
+            format!("luid_{luid}_phys_{phys}")
+        }
+
+        #[test]
+        fn vram_is_summed_per_adapter() {
+            let values = vec![
+                (instance("0x00000000_0x0000F2B9", 0), 3.0e9),
+                (instance("0x00000000_0x0000F2B9", 1), 1.0e9),
+            ];
+            assert_eq!(
+                vram_used_from(&values, Some("0x00000000_0x0000F2B9")),
+                Some(4_000_000_000)
+            );
+        }
+
+        #[test]
+        fn vram_uses_the_adapter_the_load_came_from() {
+            let values = vec![
+                (instance("0x00000000_0x0000AAAA", 0), 2.0e9),
+                (instance("0x00000000_0x0000BBBB", 0), 5.0e9),
+            ];
+            assert_eq!(
+                vram_used_from(&values, Some("0x00000000_0x0000AAAA")),
+                Some(2_000_000_000)
+            );
+            assert_eq!(
+                vram_used_from(&values, Some("0x00000000_0x0000BBBB")),
+                Some(5_000_000_000)
+            );
+        }
+
+        #[test]
+        fn vram_falls_back_when_the_chosen_adapter_is_silent() {
+            let values = vec![
+                (instance("0x00000000_0x0000AAAA", 0), 2.0e9),
+                (instance("0x00000000_0x0000BBBB", 0), 5.0e9),
+            ];
+            // No engine data this round: the busiest adapter, not nothing.
+            assert_eq!(vram_used_from(&values, None), Some(5_000_000_000));
+            // The chosen adapter reported no memory: the busiest one.
+            assert_eq!(
+                vram_used_from(&values[..1], Some("0x00000000_0x0000BBBB")),
+                Some(2_000_000_000)
+            );
+        }
+
+        #[test]
+        fn vram_ignores_instances_without_a_luid() {
+            let values = vec![
+                ("gpu_unknown".to_string(), 4.0e9),
+                (instance("0x00000000_0x0000AAAA", 0), 1.0e9),
+            ];
+            assert_eq!(vram_used_from(&values, None), Some(1_000_000_000));
+        }
+
+        #[test]
+        fn gpu_load_reports_the_adapter_it_came_from() {
+            let values = vec![
+                (
+                    "luid_0x00000000_0x0000AAAA_phys_0_eng_0_engtype_3D".to_string(),
+                    12.0,
+                ),
+                (
+                    "luid_0x00000000_0x0000BBBB_phys_0_eng_0_engtype_3D".to_string(),
+                    64.0,
+                ),
+            ];
+            let (luid, usage) = gpu_usage_from(&values).expect("a busiest adapter");
+            assert_eq!(luid, "0x00000000_0x0000BBBB");
+            assert_eq!(usage, 64.0);
         }
     }
 }

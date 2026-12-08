@@ -30,8 +30,8 @@ account only, first removes that build, its entry in Apps and Features and its
 logon task, so you never end up with two of everything.
 
 Uninstalling from Apps and Features removes the program, the shortcuts, the
-logon task and the app's own entry, and asks whether to delete your settings and
-per-game profiles.
+logon task and the app's own entry, and asks whether to delete your settings,
+your per-game profiles and the logs.
 
 The settings gear in the header opens the panel; right-clicking the panel does
 the same.
@@ -191,6 +191,10 @@ explained instead of guessed at:
   runs with the privileges the frame counter needs, so the program it starts
   must live where only an administrator can put a file. That is why the app
   installs per machine into Program Files rather than into your own folder.
+- **The logon task is registered from memory.** Its definition goes to the Task
+  Scheduler directly, so it never sits in a file that another program could
+  replace before an administrator registers it, and the system tool used for
+  the task is located by Windows rather than through an environment variable.
 - **The graphics library is loaded from the system folder only**, by name with
   the search restricted to it, so a copy left next to the app is never picked up.
 - **The CPU temperature module is compiled into the app** and handed to the
@@ -243,6 +247,6 @@ src-tauri/modules/                 the PawnIO module (LGPL 2.1, unmodified)
 
 ## Status
 
-CI builds and tests it on `windows-latest` on every push, and proves the installer and the uninstaller work by installing the build and removing it silently, checking that the program, its entry, the settings and the logon task are all gone.
+CI builds and tests it on `windows-latest` on every push, and proves the installer and the uninstaller work by installing the build and removing it silently, checking that the program, its entry, the settings, the logs and the logon task are all gone.
 
 The ADLX readings and the frame counter are the two parts that depend on the machine; if either stays at a dash, the log named above says why.

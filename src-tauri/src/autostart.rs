@@ -49,22 +49,12 @@ pub fn register() -> Result<(), String> {
         let user = current_user()?;
         let definition = task_xml(&user, &exe.to_string_lossy());
 
-        let path = std::env::temp_dir()
-            .join(format!("amd-liquid-hud-task-{}.xml", std::process::id()));
-        std::fs::write(&path, utf16le_bytes(&definition))
-            .map_err(|error| format!("could not write the task definition: {error}"))?;
-
-        let result = platform::schtasks(&[
-            "/Create",
-            "/TN",
-            TASK_NAME,
-            "/XML",
-            &path.to_string_lossy(),
-            "/F",
-        ]);
-
-        let _ = std::fs::remove_file(&path);
-        result.map(|_| ())
+        // Handed over as a string, not as a file. Writing the definition to
+        // %TEMP% and giving schtasks its path left the definition of a task that
+        // runs elevated in a folder any process running as this user can write
+        // to, for as long as the two steps took: long enough for another process
+        // to replace the file and have an administrator register its task.
+        platform::register_task(&definition)
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -285,17 +275,6 @@ fn task_xml(user: &str, exe: &str) -> String {
     )
 }
 
-/// schtasks reads a UTF-16 file with a byte order mark, so the definition is
-/// written the way it expects rather than as UTF-8.
-fn utf16le_bytes(text: &str) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(text.len() * 2 + 2);
-    bytes.extend_from_slice(&[0xFF, 0xFE]);
-    for unit in text.encode_utf16() {
-        bytes.extend_from_slice(&unit.to_le_bytes());
-    }
-    bytes
-}
-
 #[cfg(target_os = "windows")]
 mod platform {
     use super::TASK_NAME;
@@ -317,18 +296,28 @@ mod platform {
     /// resolves a bare name through the program's own folder first, and this runs
     /// inside an elevated process, so a schtasks.exe dropped beside the app would
     /// be started with administrator rights.
-    fn system_tool(name: &str) -> PathBuf {
-        let root = std::env::var_os("SystemRoot")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-        root.join("System32").join(name)
+    ///
+    /// The folder comes from Windows itself rather than from %SystemRoot%. That
+    /// variable is a string any process running as this user can set, and the
+    /// path built from it is the program an elevated process runs; asking
+    /// Windows for the folder costs the same and removes the question.
+    fn system_tool(name: &str) -> Result<PathBuf, String> {
+        use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+        let mut buffer = [0u16; 260];
+        let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
+        if length == 0 || length >= buffer.len() {
+            return Err("Windows would not say where its system folder is".to_string());
+        }
+        let folder = PathBuf::from(String::from_utf16_lossy(&buffer[..length]));
+        Ok(folder.join(name))
     }
 
     pub fn schtasks(arguments: &[&str]) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-        let output = Command::new(system_tool("schtasks.exe"))
+        let output = Command::new(system_tool("schtasks.exe")?)
             .args(arguments)
             .creation_flags(CREATE_NO_WINDOW)
             .output()
@@ -342,6 +331,64 @@ mod platform {
             Err(stdout)
         } else {
             Err(stderr)
+        }
+    }
+
+    /// Registers the logon task straight from its definition, through the Task
+    /// Scheduler's own interface.
+    ///
+    /// schtasks can only read a definition from a file, so this is the one way
+    /// to hand one over without a file existing at any point. The interface is
+    /// per-thread, so this initialises COM on the calling thread and uninitialises
+    /// it only if it was this call that initialised it.
+    pub fn register_task(definition: &str) -> Result<(), String> {
+        use windows::core::BSTR;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+            COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::System::TaskScheduler::{
+            ITaskService, TaskScheduler, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
+        };
+
+        unsafe {
+            // S_FALSE means this thread was already initialised, and a changed
+            // mode means something else initialised it differently; either way
+            // the call below works and this function must not uninitialise what
+            // it did not initialise.
+            let owned = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+            let result = (|| -> Result<(), String> {
+                let service: ITaskService =
+                    CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)
+                        .map_err(|error| format!("could not reach the Task Scheduler: {error}"))?;
+                service
+                    .Connect(None, None, None, None)
+                    .map_err(|error| format!("could not connect to the Task Scheduler: {error}"))?;
+                let folder = service
+                    .GetFolder(&BSTR::from("\\"))
+                    .map_err(|error| format!("could not open the task folder: {error}"))?;
+                let task = service
+                    .NewTask(0)
+                    .map_err(|error| format!("could not start a task definition: {error}"))?;
+                task.SetXml(&BSTR::from(definition))
+                    .map_err(|error| format!("the task definition was refused: {error}"))?;
+                folder
+                    .RegisterTask(
+                        &BSTR::from(TASK_NAME),
+                        &task,
+                        TASK_CREATE_OR_UPDATE,
+                        &BSTR::new(),
+                        &BSTR::new(),
+                        TASK_LOGON_INTERACTIVE_TOKEN,
+                        &BSTR::new(),
+                    )
+                    .map_err(|error| format!("Windows refused to create the task: {error}"))?;
+                Ok(())
+            })();
+            if owned {
+                CoUninitialize();
+            }
+            result
         }
     }
 
@@ -446,14 +493,13 @@ mod tests {
     }
 
     #[test]
-    fn the_definition_is_written_as_utf16_with_a_byte_order_mark() {
-        let bytes = utf16le_bytes("<?xml");
-        assert_eq!(&bytes[0..2], &[0xFF, 0xFE]);
-        assert_eq!(bytes.len(), 2 + "<?xml".len() * 2);
-        let decoded: Vec<u16> = bytes[2..]
-            .chunks(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .collect();
-        assert_eq!(String::from_utf16(&decoded).unwrap(), "<?xml");
+    fn the_definition_is_handed_over_as_text_with_no_byte_order_mark() {
+        // It used to be written to a file as UTF-16LE with a byte order mark,
+        // because that is what schtasks reads. It now goes to the Task
+        // Scheduler as a string, where a byte order mark would be a character
+        // in the definition rather than a file marker.
+        let xml = task_xml("PC\\user", r"C:\Program Files\AMD Liquid HUD\amd-liquid-hud.exe");
+        assert!(xml.starts_with("<?xml"));
+        assert!(!xml.contains('\u{feff}'));
     }
 }

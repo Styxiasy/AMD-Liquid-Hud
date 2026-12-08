@@ -14,12 +14,19 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u64 = 200 * 1024 * 1024;
+/// Rows buffered before the file is written out. Every row used to be flushed
+/// as it was written, which put a disk write on the thread that reads the
+/// counters once a second for the whole session; at one row a second this is
+/// half a minute of buffering, and the file is also flushed when the log is
+/// switched off and when the process exits.
+const FLUSH_ROWS: u64 = 30;
 const HEADER: &str = "timestamp_utc,gpu_load_pct,vram_used_gb,vram_total_gb,cpu_load_pct,cpu_clock_mhz,ram_used_gb,ram_total_gb,gpu_temp_c,gpu_hotspot_c,gpu_power_w,gpu_fan_rpm,gpu_clock_mhz,vram_clock_mhz,cpu_temp_c,game_fps,frame_time_ms";
 
 struct Log {
     writer: BufWriter<File>,
     path: PathBuf,
     bytes: u64,
+    rows: u64,
 }
 
 /// When the settings window last asked. Both windows poll, so the strip's
@@ -99,6 +106,7 @@ pub fn set(enabled: bool) -> Result<Option<String>, String> {
         writer,
         path,
         bytes: HEADER.len() as u64 + 1,
+        rows: 0,
     });
     Ok(Some(shown))
 }
@@ -151,11 +159,17 @@ pub fn record(stats: &HardwareStats, from_main: bool) {
         cell(stats.frame_time),
     );
 
-    let ok = writeln!(log.writer, "{row}").is_ok() && log.writer.flush().is_ok();
-    if ok {
-        log.bytes += row.len() as u64 + 1;
-    } else {
+    if writeln!(log.writer, "{row}").is_err() {
         *guard = None;
+        return;
+    }
+    log.bytes += row.len() as u64 + 1;
+    log.rows += 1;
+    if log.rows >= FLUSH_ROWS {
+        log.rows = 0;
+        if log.writer.flush().is_err() {
+            *guard = None;
+        }
     }
 }
 

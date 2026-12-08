@@ -79,7 +79,8 @@ jobs:
       # and he installs every build, so he would be the one to find it. This
       # installs the build, plants the logon task the app itself would create,
       # then uninstalls silently and asserts the program, its entry, its data
-      # and the task are all gone. It also proves the move from a per-user
+      # (both folders: the installer's own and the one the app writes to) and
+      # the task are all gone. It also proves the move from a per-user
       # install: a leftover per-user entry, folder and task must be taken by the
       # install rather than sitting next to the new one.
       - name: Prove the installer and the uninstaller
@@ -92,7 +93,12 @@ jobs:
           $machineDir = Join-Path $env:ProgramFiles $appName
           $userDir = Join-Path $env:LOCALAPPDATA $appName
           $userKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
+          # Two folders, and both have to go: the bundle id folder the installer
+          # itself knows about, and the one the app writes its logs to, which
+          # the installer has never heard of. Checking only the first is how
+          # "no leftover data" was being proved while the logs stayed behind.
           $dataDir = Join-Path $env:LOCALAPPDATA 'com.mohammedsabry.amdliquidhud'
+          $logDir = Join-Path $env:LOCALAPPDATA 'AMDLiquidHUD'
 
           # Everything this step says goes to uninstall.log as well as the run
           # log, because the run log is not visible from outside: the build
@@ -102,7 +108,7 @@ jobs:
           Set-Content -Path $log -Value "uninstall proof for $env:GITHUB_SHA"
           function Say([string]$line) { Write-Host $line; Add-Content -Path $log -Value $line }
           function Dump-State {
-            Say "state: machineDir=$(Test-Path $machineDir) userDir=$(Test-Path $userDir) userKey=$(Test-Path $userKey) dataDir=$(Test-Path $dataDir)"
+            Say "state: machineDir=$(Test-Path $machineDir) userDir=$(Test-Path $userDir) userKey=$(Test-Path $userKey) dataDir=$(Test-Path $dataDir) logDir=$(Test-Path $logDir)"
             Say "state: task=$(Task-Exists) entries=$(Entry-Count)"
             foreach ($root in @(
               'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
@@ -196,6 +202,11 @@ jobs:
           if (-not (Task-Exists)) { Stop-Here 'the stand-in logon task could not be created' }
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
           Set-Content -Path (Join-Path $dataDir 'marker.txt') -Value 'settings'
+          # What the app itself writes: the readings log and the CSV log.
+          New-Item -ItemType Directory -Force -Path (Join-Path $logDir 'logs') | Out-Null
+          Set-Content -Path (Join-Path $logDir 'adlx.log') -Value 'readings'
+          Set-Content -Path (Join-Path $logDir 'logs' 'readings-2026-01-01-000000.csv') -Value 'timestamp_utc'
+          Say 'planted the settings folder and the log folder the app writes to'
 
           $uninstaller = Join-Path $machineDir 'uninstall.exe'
           if (-not (Test-Path $uninstaller)) { Stop-Here 'the install registered no uninstaller' }
@@ -214,6 +225,8 @@ jobs:
           Say 'PASS no uninstall entry is left'
           if (Test-Path $dataDir) { Stop-Here "the uninstall left the app data behind: $dataDir" }
           Say 'PASS the app data is gone'
+          if (Test-Path $logDir) { Stop-Here "the uninstall left the log folder behind: $logDir" }
+          Say 'PASS the readings and log folder is gone'
           Say 'PASS every check on the install, the upgrade and the uninstall'
           # Every assertion above passed; end on a success code of our own
           # rather than leaving the step to inherit one from a tool.
