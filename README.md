@@ -191,6 +191,15 @@ explained instead of guessed at:
 
 ## Security
 
+- **The overlay is an ordinary always-on-top window.** The application never
+  injects into, reads from, or writes to another process: no memory reads or
+  writes, no remote threads, no DLL injection, no global or API hooks, no
+  anti-cheat evasion, and no driver of its own. It asks Windows for one thing
+  about another process, the name of the game in front, with the read-only
+  query right, and it reads CPU temperature through the PawnIO driver only if
+  you installed it yourself. `docs/no-injection.md` states the rule and lists
+  the calls that are out, so a later change that needs one is a design change
+  rather than a detail.
 - **Nothing runs from a folder an ordinary program can write.** The logon task
   runs with the privileges the frame counter needs, so the program it starts
   must live where only an administrator can put a file. That is why the app
