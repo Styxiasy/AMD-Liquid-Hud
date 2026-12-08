@@ -260,11 +260,11 @@ jobs:
       # docs/ in the same push. The page is part of the release, not a favour
       # afterwards: 3.1.0 shipped the live chart and the accent that follows the
       # load while the page still described 3.0.1.
-      # Publishing is best effort: a release hiccup must not hide a good build.
-      - name: Publish release
+      # A build that cannot publish did not finish its job, so this step fails
+      # the build rather than going red quietly inside a green one.
+      - name: Publish release (fails the build when it cannot publish)
         id: release
         if: success()
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -321,10 +321,12 @@ jobs:
             if [ -n "$ALREADY" ]; then
               case ",$ALREADY," in
                 *",$SETUP_NAME,"*)
-                  # The release already carries this installer. Published bytes
-                  # are what he downloads and what a digest was quoted for, so
-                  # they are never replaced silently: a rebuild that differs is a
-                  # decision for a person, not something to upload over.
+                  # Notes first, bytes second. The notes come from a committed
+                  # file and are the intended state of the page, so a typo in a
+                  # release body is fixed by a commit and a build. The bytes are
+                  # what a digest was quoted for and are never replaced.
+                  echo "release $TAG already carries its own files; applying the notes"
+                  gh release edit "$TAG" --notes-file "$NOTES_FILE" --repo "$GITHUB_REPOSITORY"
                   PUBLISHED=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
                     --jq ".assets[] | select(.name == \"$SETUP_NAME\") | .digest")
                   LOCAL="sha256:$(sha256sum "$SETUP" | cut -d' ' -f1)"
@@ -332,12 +334,13 @@ jobs:
                     echo "the rebuilt installer is not the published one:"
                     echo "  published: $PUBLISHED"
                     echo "  rebuilt:   $LOCAL"
-                    echo "refusing to replace published bytes; a person decides"
+                    echo "expected for an unchanged version, because a rebuild embeds a new timestamp;"
+                    echo "see docs/release-bytes.md. Nothing was uploaded."
+                    echo "--- release state ---"
+                    gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
                     exit 1
                   fi
                   echo "installer bytes match the published ones; nothing to upload"
-                  echo "release $TAG already carries its own files; applying the notes"
-                  gh release edit "$TAG" --notes-file "$NOTES_FILE" --repo "$GITHUB_REPOSITORY"
                   echo "--- release state ---"
                   gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
                   exit 0
