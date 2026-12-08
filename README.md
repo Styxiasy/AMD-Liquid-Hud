@@ -54,6 +54,12 @@ the same.
 
 Ten readings, each with its own card, its own switch, and a place in the strip:
 
+<p align="center">
+  <img src="docs/readings-modes.png" width="700" alt="One reading, GPU temperature, shown three ways: with its last minute drawn as a line beside the number, with the plain fill bar under it, and with the number alone">
+</p>
+
+<p align="center"><sub>The same card with its last minute as a line, as a fill bar, and as the number alone.</sub></p>
+
 | Reading | Where it comes from |
 | --- | --- |
 | GPU load, GPU memory in use | Windows performance counters: `GPU Engine`, `GPU Adapter Memory` |
@@ -104,6 +110,12 @@ What it can and cannot cover:
   fullscreen and the strip appears. The settings window says so when it detects
   that a game has taken the display this way.
 
+<p align="center">
+  <img src="docs/fullscreen.png" width="700" alt="Diagram: in a borderless game window the strip draws over the game, while in exclusive fullscreen the game owns the display and the strip cannot show">
+</p>
+
+<p align="center"><sub>Diagram, not a screenshot: why the strip draws over a borderless game and cannot show in exclusive fullscreen.</sub></p>
+
 Nothing here hooks the game, injects into it, or reads its memory. Whether a
 game is in front is decided from the focused window's size, position and style.
 
@@ -112,6 +124,12 @@ game is in front is decided from the focused window's size, position and style.
 <p align="center">
   <img src="docs/settings.png" width="420" alt="The settings drawer on the Themes tab, showing the chart choice - line chart, bar or off - and the switch that lets the accent colour follow the load">
 </p>
+
+<p align="center">
+  <img src="docs/game-tab.png" width="420" alt="The Game tab of the settings drawer: the three tabs, the Competitive, Balanced and Everything presets, the corner and opacity controls, and a switch for each reading">
+</p>
+
+<p align="center"><sub>The Game tab: the presets that choose how many readings the strip shows, and a switch for each one.</sub></p>
 
 - **Its own title bar:** the settings window draws minimise, maximise and close
   itself, drags by the bar, resizes from any edge, and still snaps, restores from
@@ -139,6 +157,12 @@ game is in front is decided from the focused window's size, position and style.
 Keys: `F9` shows and hides the strip (global, works inside a game). `F10`
 click-through, `F11` next layout, `F12` next theme, `Esc` closes the drawer.
 While click-through is on, `Ctrl + Alt + H` gives the mouse back to the window.
+
+<p align="center">
+  <img src="docs/styles.png" width="700" alt="The same reading card drawn in each of the six styles: Liquid glass, Terminal, Blueprint, Capsule, Brutal and Carbon">
+</p>
+
+<p align="center"><sub>The six styles, left to right and top to bottom: Liquid glass, Terminal, Blueprint, Capsule, Brutal, Carbon.</sub></p>
 
 ## How it reads the hardware without a driver
 
