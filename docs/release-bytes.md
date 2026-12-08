@@ -1,6 +1,6 @@
 # A rebuild is not the same file
 
-Compiling the same source twice does not produce the same installer. The NSIS installer and the program embed a build timestamp and the version resource, so two runs give two files with different sha256 digests. A digest is therefore only true of the exact file that was published, and a re-run is never a way to refresh a release.
+Compiling the same source twice does not produce the same installer. The NSIS installer and the program embed a build timestamp and the version resource, so two runs give two files with different sha256 digests. A digest is therefore only true of the exact file that was published, and a re-run is never a way to refresh a release. Three builds of the same source produced 313eb6ba, 13cf140d and 3ccf2043, which is why only the published one has a digest worth quoting.
 
 The publish step has three cases, and only the first can mean something went wrong:
 
