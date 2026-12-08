@@ -12,6 +12,7 @@ mod csvlog;
 mod fps;
 mod game;
 mod hardware;
+mod oldinstall;
 mod shell;
 
 /// Runs before the page's own scripts. It does two things the page expects from
@@ -413,6 +414,14 @@ mod hotkey {
 /* ------------------------------ app ------------------------------ */
 
 pub fn run() {
+    // The installer's folder removal. Handled before anything else so that no
+    // window, no hardware thread and no single-instance lock is involved.
+    {
+        let arguments: Vec<String> = std::env::args().skip(1).collect();
+        if oldinstall::requested(&arguments) {
+            std::process::exit(oldinstall::run(&arguments));
+        }
+    }
     // --install-autostart and friends do their work and exit without a window.
     if autostart::handle_command_line() {
         return;

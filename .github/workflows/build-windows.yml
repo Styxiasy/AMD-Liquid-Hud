@@ -196,7 +196,21 @@ jobs:
           New-Item -Path $userRun -Force | Out-Null
           Set-ItemProperty -Path $userRun -Name $appName -Value (Join-Path $userDir 'amd-liquid-hud.exe')
           schtasks /Create /TN $appName /TR "`"$(Join-Path $userDir 'amd-liquid-hud.exe')`" --autostart" /SC ONLOGON /RL HIGHEST /F | Out-Null
+          # A directory junction inside the old folder, pointing at a folder that
+          # holds a sentinel file. A recursive delete that follows it would
+          # delete the sentinel, with the installer's administrator rights.
+          $sentinelDir = Join-Path $env:RUNNER_TEMP 'sentinel-install'
+          New-Item -ItemType Directory -Force -Path $sentinelDir | Out-Null
+          Set-Content -Path (Join-Path $sentinelDir 'sentinel.txt') -Value 'must survive'
+          New-Item -ItemType Directory -Force -Path (Join-Path $sentinelDir 'deep') | Out-Null
+          Set-Content -Path (Join-Path $sentinelDir 'deep' 'sentinel2.txt') -Value 'must survive'
+          New-Item -ItemType Directory -Force -Path (Join-Path $userDir 'nested') | Out-Null
+          cmd /c mklink /J "$(Join-Path $userDir 'nested' 'link')" "$sentinelDir" | Out-Null
+          if (-not (Test-Path (Join-Path $userDir 'nested' 'link' 'sentinel.txt'))) {
+            Stop-Here 'the test junction was not created'
+          }
           Say 'planted a per-user install, its shortcuts, its registry entries and its logon task'
+          Say 'planted a junction inside the old folder, pointing at a sentinel folder'
 
           # Install this build over it.
           $installer = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
@@ -210,6 +224,11 @@ jobs:
             Stop-Here "the old per-user folder is still there: $userDir (contents: $(if ($left) { $left -join ', ' } else { 'empty' }))"
           }
           Say 'PASS the old per-user folder is gone'
+          if (-not (Test-Path (Join-Path $sentinelDir 'sentinel.txt')) -or
+              -not (Test-Path (Join-Path $sentinelDir 'deep' 'sentinel2.txt'))) {
+            Stop-Here 'the install deleted through the junction: the sentinel is gone'
+          }
+          Say 'PASS the junction was removed as a link and the sentinel is untouched'
           if (Test-Path $userKey) { Stop-Here 'the old per-user uninstall entry is still there' }
           Say 'PASS the old per-user entry is gone'
           if (Test-Path $userLink) { Stop-Here "the old Start Menu shortcut is still there: $userLink" }
@@ -238,6 +257,16 @@ jobs:
           Set-Content -Path (Join-Path $logDir 'adlx.log') -Value 'readings'
           Set-Content -Path (Join-Path $logDir 'logs' 'readings-2026-01-01-000000.csv') -Value 'timestamp_utc'
           Say 'planted the settings folder and the log folder the app writes to'
+          # Junctions inside all three, pointing at a second sentinel folder.
+          $sentinelUn = Join-Path $env:RUNNER_TEMP 'sentinel-uninstall'
+          New-Item -ItemType Directory -Force -Path $sentinelUn | Out-Null
+          Set-Content -Path (Join-Path $sentinelUn 'sentinel.txt') -Value 'must survive'
+          $roamDir = Join-Path $env:APPDATA 'com.mohammedsabry.amdliquidhud'
+          New-Item -ItemType Directory -Force -Path $roamDir | Out-Null
+          foreach ($d in @($dataDir, $logDir, $roamDir)) {
+            cmd /c mklink /J "$(Join-Path $d 'link')" "$sentinelUn" | Out-Null
+          }
+          Say 'planted a junction inside each data folder, pointing at a sentinel folder'
 
           $uninstaller = Join-Path $machineDir 'uninstall.exe'
           if (-not (Test-Path $uninstaller)) { Stop-Here 'the install registered no uninstaller' }
@@ -258,6 +287,11 @@ jobs:
           Say 'PASS the app data is gone'
           if (Test-Path $logDir) { Stop-Here "the uninstall left the log folder behind: $logDir" }
           Say 'PASS the readings and log folder is gone'
+          if (Test-Path $roamDir) { Stop-Here "the uninstall left the roaming data behind: $roamDir" }
+          if (-not (Test-Path (Join-Path $sentinelUn 'sentinel.txt'))) {
+            Stop-Here 'the uninstall deleted through a junction: the sentinel is gone'
+          }
+          Say 'PASS the junctions were removed as links and the sentinel is untouched'
           Say 'PASS every check on the install, the upgrade and the uninstall'
           # Every assertion above passed; end on a success code of our own
           # rather than leaving the step to inherit one from a tool.

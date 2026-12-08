@@ -47,34 +47,21 @@
 ; and the publisher is the product name when the bundle names none.
 !define HUD_APPKEY "Software\${PRODUCTNAME}"
 
-; Deletes "$LOCALAPPDATA\<name>", and nothing else. The path is built here from
-; a literal, so there is nothing to resolve; the checks below are for the case
-; where the environment says something unexpected, and they abort instead of
-; deleting whatever the path turned out to be.
-!macro HUD_REMOVE_LOCAL_FOLDER name label
-  StrLen $R1 "$LOCALAPPDATA"
-  ${If} $R1 > 3
-    StrCpy $R0 "$LOCALAPPDATA\${name}"
-    StrLen $R1 "${name}"
-    IntOp $R1 $R1 + 1
-    StrCpy $R2 "$R0" $R1 -$R1
-    StrCmp $R2 "\${name}" 0 ${label}
-    ; Contents, then the folder itself, then a second try. Windows can hold a
-    ; handle on a folder for a moment after the last file in it closes, and a
-    ; single RMDir then leaves the empty folder behind: the last build of this
-    ; hook removed the files and left the folder, and the proof caught it.
-    ${If} ${FileExists} "$R0\*.*"
-      RMDir /r "$R0"
-    ${EndIf}
-    ${If} ${FileExists} "$R0\*.*"
-      Sleep 1000
-      RMDir /r "$R0"
-    ${EndIf}
-    RMDir "$R0"
-  ${Else}
-    DetailPrint "No per-user app data folder to clean."
+; Folders under %LOCALAPPDATA% are never deleted by this script. They are folders
+; any process running as the user can write to, and this installer runs as
+; administrator: a recursive delete here would follow a directory junction
+; planted inside one of them and delete through it with administrator rights.
+; The program does the removal instead, from the folder the installer itself
+; writes into, and it removes every junction as a link without following it.
+; Nothing here uses RMDir /r on a path a user can write to.
+!macro HUD_RUN_FOLDER_REMOVAL switch
+  ClearErrors
+  ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" ${switch}' $R3
+  ${If} ${Errors}
+  ${OrIf} $R3 <> 0
+    MessageBox MB_OK|MB_ICONSTOP "A folder could not be removed safely (code $R3). Nothing was deleted through a link. See install.log in the AMDLiquidHUD folder under %LOCALAPPDATA%." /SD IDOK
+    Abort
   ${EndIf}
-  ${label}:
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
@@ -102,9 +89,6 @@
     !insertmacro CheckIfAppIsRunning "$LOCALAPPDATA\${PRODUCTNAME}\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   ${EndIf}
 
-  DetailPrint "Removing the earlier per-user folder..."
-  !insertmacro HUD_REMOVE_LOCAL_FOLDER "${PRODUCTNAME}" hud_skip_old_folder
-
   ; The shortcuts that build made, in the places the uninstaller looks for them.
   DetailPrint "Removing the shortcuts of the earlier per-user build..."
   Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
@@ -129,20 +113,34 @@
 !macro NSIS_HOOK_PREUNINSTALL
   DetailPrint "Removing the start-with-Windows task..."
   ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_TASK}" /F'
-!macroend
 
-!macro NSIS_HOOK_POSTINSTALL
-!macroend
-
-!macro NSIS_HOOK_POSTUNINSTALL
-  ; The installer deletes its bundle id folder above this hook. The app's own
-  ; folder is not that folder, so it is deleted here, under the same condition:
-  ; the user asked for the data to go, and this is an uninstall rather than an
-  ; update.
+  ; The readings and log folder goes when the user asked for their data to go,
+  ; on an uninstall and not on an update. Done here, while the program is still
+  ; installed, because the program does the removal.
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     SetShellVarContext current
     DetailPrint "Removing the readings and log folder..."
-    !insertmacro HUD_REMOVE_LOCAL_FOLDER "${HUD_DATA_FOLDER}" hud_skip_data_folder
+    ; The log folder, and the two bundle id folders the installer would
+    ; otherwise empty with a recursive delete of its own further down.
+    !insertmacro HUD_RUN_FOLDER_REMOVAL "--remove-data-folder"
   ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  ; The earlier per-user folder, now that this build's program is in place to
+  ; remove it. Skipped when there is nothing there.
+  SetShellVarContext current
+  ${If} ${FileExists} "$LOCALAPPDATA\${PRODUCTNAME}\*.*"
+    DetailPrint "Removing the earlier per-user folder..."
+    !insertmacro HUD_RUN_FOLDER_REMOVAL "--remove-old-install"
+  ${EndIf}
+  !if "${INSTALLMODE}" == "both"
+    ${If} $MultiUser.InstallMode == "AllUsers"
+      SetShellVarContext all
+    ${EndIf}
+  !endif
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
 !macroend
