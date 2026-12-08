@@ -1204,12 +1204,40 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
+body[data-chart="bar"] .spark,
+body[data-chart="off"] .spark,
 body[data-sparks="off"] .spark,
-body[data-layout="overlay"] .spark,
 body[data-layout="minimal"] .spark,
 body[data-layout="vertical"] .spark,
 body[data-layout="mini"] .spark { display: none; }
 body[data-layout="bar"] .spark { top: 22px; }
+
+/* A line chart takes the place of the static bar, so the two are never drawn
+   together. The corner panel gives it the full width under the number; the
+   strip keeps it beside the number so its rows stay 52 px tall. */
+body[data-chart="line"][data-layout="corner"] .metric { height: 110px; padding-bottom: 34px; }
+body[data-chart="line"][data-layout="corner"] .spark {
+  top: auto;
+  bottom: 7px;
+  left: 10px;
+  right: 10px;
+  width: auto;
+  height: 26px;
+}
+body[data-chart="line"][data-layout="overlay"] .spark {
+  top: 22px;
+  right: 8px;
+  width: 46%;
+  height: 20px;
+}
+body[data-chart="line"][data-layout="corner"] .progress,
+body[data-chart="line"][data-layout="bar"] .progress,
+body[data-chart="line"][data-layout="overlay"] .progress { display: none; }
+/* "Off" is a number and nothing else: the plain fill goes too, so the three
+   choices are three different things instead of two that look the same. */
+body[data-chart="off"][data-layout="corner"] .progress,
+body[data-chart="off"][data-layout="bar"] .progress,
+body[data-chart="off"][data-layout="overlay"] .progress { display: none; }
 
 .metric.hot .metric-value { color: var(--warning); }
 .metric.crit .metric-value { color: var(--danger); }
@@ -1787,10 +1815,19 @@ body[data-settings="open"] #overlay { min-height: 640px; }
         </span>
       </div>
 
-      <div class="toggle-row" style="margin-top:8px">
-        <span class="toggle-name">Last-minute graph on each reading</span>
-        <label class="switch"><input id="sparkToggle" type="checkbox" checked><span></span></label>
+      <div class="settings-label" style="margin-top:12px">Chart in each card</div>
+      <div class="choice-grid" id="chartChoices">
+        <button class="choice active" data-chart="line" type="button">Line chart</button>
+        <button class="choice" data-chart="bar" type="button">Bar</button>
+        <button class="choice" data-chart="off" type="button">Off</button>
       </div>
+      <p class="note" style="margin-top:6px">The line shows the last minute of that reading, and a reading that stops reporting leaves a gap in it instead of dropping to zero. Bar keeps the plain fill under the number. Off leaves the number on its own.</p>
+
+      <div class="toggle-row" style="margin-top:10px">
+        <span class="toggle-name">Colour follows the load</span>
+        <label class="switch"><input id="reactiveToggle" type="checkbox" checked><span></span></label>
+      </div>
+      <p class="note" style="margin-top:4px">At rest the accent is the theme's own colour. As load and temperature climb it moves toward red, so the strip's colour says how hard the machine is working.</p>
     </div>
 
     <div class="settings-section">
@@ -1886,6 +1923,7 @@ body[data-settings="open"] #overlay { min-height: 640px; }
 
 <div id="toasts" aria-live="polite"></div>
 
+<script src="hud_logic.js"></script>
 <script>
 "use strict";
 
@@ -1917,6 +1955,8 @@ const DEFAULT_SETTINGS = {
   font: "skin",
   customAccent: "",
   sparkles: true,
+  chart: "line",
+  reactive: true,
   tempWarn: 80,
   tempDanger: 95,
   powerWarn: 320,
@@ -1937,7 +1977,7 @@ const LAYOUTS = ["bar","corner","vertical","minimal","overlay","mini"];
 const METRIC_KEYS = ["gpuLoad","gpuTemp","gpuPower","hotspot","fan","vram","cpuLoad","cpuTemp","memory","fps"];
 const FONTS = ["skin","inter","grotesk","mono","system"];
 // Settings a per-game profile may carry. Everything else stays global.
-const PROFILE_KEYS = ["layout","skin","theme","customAccent","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","overlaySide","miniA","miniB"];
+const PROFILE_KEYS = ["layout","skin","theme","customAccent","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","chart","overlaySide","miniA","miniB"];
 const EXE_PATTERN = /^[a-z0-9][a-z0-9 ._()\-]{0,62}\.exe$/;
 // Built-in strip colours for popular games, keyed by program name.
 const GAME_THEMES = {
@@ -2232,6 +2272,7 @@ function updateSmoothedData() {
 
 function render() {
   updateSmoothedData();
+  applyHeatAccent();
 
   const gpuUsage = smooth.gpu_usage;
   const gpuTemp = smooth.gpu_temperature;
@@ -2368,38 +2409,13 @@ function recordHistory(values) {
 }
 
 function drawSpark(key,series) {
-  if (!settings.sparkles || !settings.show[key]) return;
+  if (settings.chart !== "line" || !settings.show[key]) return;
 
   const line = document.querySelector(`.metric[data-metric="${key}"] .spark polyline`);
   if (!line) return;
 
-  const numbers = series.filter(value => value !== null);
-  if (numbers.length < 2) {
-    line.setAttribute("points","");
-    return;
-  }
-
-  let low = Math.min(...numbers);
-  let high = Math.max(...numbers);
-  // Never stretch a nearly flat line into a mountain range.
-  if (high - low < 5) {
-    const middle = (high + low) / 2;
-    low = middle - 2.5;
-    high = middle + 2.5;
-  }
-
   const capacity = Math.max(10,Math.ceil(60000 / settings.pollInterval));
-  const offset = capacity - series.length;
-  const points = [];
-
-  series.forEach((value,index) => {
-    if (value === null) return;
-    const x = ((offset + index) / (capacity - 1)) * 100;
-    const y = 22 - ((value - low) / (high - low)) * 20;
-    points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  });
-
-  line.setAttribute("points",points.join(" "));
+  line.setAttribute("points",HudLogic.sparkPoints(series,capacity).join(" "));
 }
 
 function setAlert(key,value,warning,danger) {
@@ -2587,7 +2603,12 @@ function loadSettingsFrom(saved) {
   merged.miniA = choice(merged.miniA,METRIC_KEYS,d.miniA);
   merged.miniB = choice(merged.miniB,METRIC_KEYS,d.miniB);
   merged.customAccent = /^#[0-9a-fA-F]{6}$/.test(merged.customAccent) ? merged.customAccent : "";
-  merged.sparkles = merged.sparkles !== false;
+  // The single on/off graph switch became a three-way choice: a saved "off"
+  // keeps its meaning, and anything else starts on the line chart.
+  merged.chart = choice(merged.chart,["line","bar","off"],
+    (saved && saved.chart === undefined && merged.sparkles === false) ? "bar" : d.chart);
+  merged.reactive = merged.reactive !== false;
+  merged.sparkles = merged.chart !== "off";
   merged.csvLog = merged.csvLog === true;
 
   const hk = merged.hotkey && typeof merged.hotkey === "object" ? merged.hotkey : {};
@@ -2603,6 +2624,15 @@ function loadSettingsFrom(saved) {
       if (!EXE_PATTERN.test(exe) || !entry || typeof entry !== "object") return;
       const kept = {};
       PROFILE_KEYS.forEach(key => { if (key in entry) kept[key] = entry[key]; });
+      // A profile saved before the three-way chart choice carries only the old
+      // on/off switch, and a profile that says "no graph" while the chart says
+      // line would draw neither the bar nor the line. Give every profile a
+      // chart that agrees with it.
+      if (kept.chart === undefined && kept.sparkles === false) kept.chart = "bar";
+      if (kept.chart !== undefined) {
+        kept.chart = ["line","bar","off"].includes(kept.chart) ? kept.chart : "line";
+        kept.sparkles = kept.chart !== "off";
+      }
       cleanProfiles[exe] = kept;
     });
   }
@@ -2694,12 +2724,39 @@ function hexToRgb(hex) {
   return [1,3,5].map(index => parseInt(value.slice(index,index + 2),16));
 }
 
+let baseAccent = "#ff3347";
+let baseSecond = "#ff7a66";
+
+/* The accent follows the machine: the theme's own colour at rest, moving
+   toward red as load and temperature climb. With the switch off nothing here
+   runs and the theme's accent stays exactly as it is. */
+function applyHeatAccent() {
+  if (!settings.reactive) return;
+
+  const amount = HudLogic.heat({
+    gpuLoad: smooth.gpu_usage,
+    gpuTemp: smooth.gpu_temperature,
+    cpuLoad: smooth.cpu_usage,
+    cpuTemp: smooth.cpu_temperature
+  });
+
+  const accent = HudLogic.accentFor(baseAccent,amount);
+  const second = HudLogic.accentFor(baseSecond,amount * 0.6);
+  const root = document.documentElement.style;
+
+  root.setProperty("--accent",accent);
+  root.setProperty("--accent-rgb",HudLogic.rgbString(accent));
+  root.setProperty("--accent-two",second);
+  root.setProperty("--accent-two-rgb",HudLogic.rgbString(second));
+}
+
 function applySettings() {
   document.body.dataset.layout = settings.layout;
   document.body.dataset.skin = settings.skin;
   document.body.dataset.font = settings.font === "skin" ? "" : settings.font;
   if (settings.font === "skin") delete document.body.dataset.font;
   document.body.dataset.sparks = settings.sparkles ? "on" : "off";
+  document.body.dataset.chart = settings.chart;
   document.body.dataset.frame = settings.frame;
   document.body.dataset.background = settings.background;
   document.body.dataset.blur = settings.blur ? "on" : "off";
@@ -2731,6 +2788,14 @@ function applySettings() {
     root.setProperty("--accent-two-rgb",lighter.join(","));
   }
 
+  // The accent the theme, the custom colour or a game profile asked for, kept
+  // so the heat scale always moves from it and never from the last hot frame.
+  baseAccent = settings.customAccent || theme.accent;
+  baseSecond = settings.customAccent
+    ? HudLogic.rgbToHex(hexToRgb(settings.customAccent).map(channel => Math.round(channel + (255 - channel) * .28)))
+    : theme.second;
+  applyHeatAccent();
+
   METRIC_KEYS.forEach(key => {
     const tile = document.querySelector(`.metric[data-metric="${key}"]`);
     if (!tile) return;
@@ -2743,7 +2808,10 @@ function applySettings() {
   });
 
   $$("[data-show]").forEach(box => { box.checked = settings.show[box.dataset.show]; });
-  $("#sparkToggle").checked = settings.sparkles;
+  $$("#chartChoices .choice").forEach(button => {
+    button.classList.toggle("active",button.dataset.chart === settings.chart);
+  });
+  $("#reactiveToggle").checked = settings.reactive;
   $("#accentPicker").value = settings.customAccent || "#ff3347";
   $("#tempWarn").value = settings.tempWarn;
   $("#tempDanger").value = settings.tempDanger;
@@ -2966,8 +3034,20 @@ $("#accentReset").addEventListener("click",() => {
   applySettings();
 });
 
-$("#sparkToggle").addEventListener("change",event => {
-  settings.sparkles = event.target.checked;
+$$("#chartChoices .choice").forEach(button => {
+  button.addEventListener("click",() => {
+    settings.chart = button.dataset.chart;
+    settings.sparkles = settings.chart !== "off";
+    saveSettings();
+    applySettings();
+    // The history is already in memory, so a chart that comes back is full at once.
+    METRIC_KEYS.forEach(key => drawSpark(key,readingHistory[key] || []));
+    requestFit();
+  });
+});
+
+$("#reactiveToggle").addEventListener("change",event => {
+  settings.reactive = event.target.checked;
   saveSettings();
   applySettings();
 });

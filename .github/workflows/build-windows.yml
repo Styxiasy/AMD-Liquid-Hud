@@ -48,6 +48,16 @@ jobs:
           npm install 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The chart geometry, the heat curve and the theme maths are tested here
+      # first, so a wrong point or a wrong accent fails the build before the
+      # app is even compiled.
+      - name: Test the interface logic
+        id: uitest
+        shell: pwsh
+        run: |
+          node --test web/tests/hud_logic.test.js 2>&1 | Tee-Object -FilePath build.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # The frame counter, the strip placement and the CSV date maths are
       # tested here, on Windows, so a wrong reading fails the build instead of
       # reaching the user.
@@ -158,39 +168,11 @@ jobs:
               echo "creating release"
               gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
                 --title "AMD Liquid HUD $APP_VERSION" \
-                --notes "3.0.1: settings are organised into Game, Themes and System tabs, with one-click presets for how many readings the strip shows and a switch that tints the strip to match the game in front. FPS moves to the top of the strip. The strip can sit in the bottom corners, stops polling while it is hidden, and the strip window finally receives live settings changes. Also: a hotkey with no modifiers now works while Ctrl or Shift is held, a long pause between frames no longer drags the FPS reading down, the graphics card is chosen over the APU, and a skipped temperature read no longer blanks the value. 2.10.0: a game that takes the display exclusively is named for what it is. The strip stays hidden instead of being drawn where it cannot be seen, and the settings window tells you to set the game to Borderless to get it back. 2.9.0: the settings window is a normal program window again - system title bar with minimize, restore and close, a taskbar button, and no always-on-top, so it is never in the way of what he is looking at. The in-game strip is tied to the game window it measures: it appears only while that game has the foreground, sits inside the game's window, moves with it, and hides the moment the game loses the foreground or closes, instead of staying over whatever he opens next. 2.8.0: hotspot, GPU fan speed, GPU memory in MB and CPU temperature are readings of their own now, each with a card, a switch and a place in the strip. CPU load is measured over a full second, the same figure Task Manager shows. Frame counting ignores the second event a frame can produce, which is what made the FPS read double. 2.7.2: the in-game strip sits at the top of the chosen screen edge (top-left or top-right) instead of the middle, and stays anchored there when its height changes. 2.7.1: a settings window saved in the old Game overlay layout now opens as a normal panel again, and that layout is no longer offered there because the strip is its own window. The overlay hotkey also brings back a minimized settings window. 2.7.0: two windows - a settings window and a separate in-game strip. The strip is a fixed, click-through, non-activating layer that cannot be clicked, dragged or focused, and it is shown and hidden by itself when a game starts and ends. The settings window minimizes while a game runs. The strip no longer draws the animated background or the backdrop blur, and the frame-timing session runs only while a game is in front with the FPS reading on. 2.6.0: System section - start with Windows switch, a global overlay hotkey that also works inside a game, CSV logging of every reading. Per-game profiles that switch a saved look on when a game is in front. 2.5.0: CPU temperature on AMD Ryzen through the PawnIO driver (installed separately by the user; shows -- without it). 2.4.0: choose which readings show, font and accent colour, last-minute graphs, warning colours at thresholds, Mini layout (two numbers), Size slider now scales the whole panel. 2.3.0: six styles (Liquid glass, Terminal, Blueprint, Capsule, Brutal, Carbon) in Settings > Style; audit fixes. 2.2.1: the overlay strip can be dragged anywhere by its body; right-click opens settings; the settings drawer enlarges the strip so it is usable. Appearance controls: frame (none, hairline, glow), background (glass, solid, clear), backdrop blur, corner radius, opacity and scale. A game overlay strip that pins itself to the left or right screen edge and switches in by itself when a fullscreen game takes the foreground. No outer border and no window shadow by default. F9 toggles the strip, F10 click-through, Ctrl+Alt+H gives the mouse back. GPU sensors still come from ADLX at runtime when the driver provides them."
+                --notes "3.1.0: every reading draws its own last minute as a live chart, in the strip beside the number and inside each card, and the accent colour follows the load: it heats toward red while the machine works and settles back when it idles. The old last-minute-graph switch becomes a three-way choice - line chart, bar, or off - and a saved strip that had graphs off opens with bars, the way it looked before. 3.0.1: settings are organised into Game, Themes and System tabs, with one-click presets for how many readings the strip shows and a switch that tints the strip to match the game in front. FPS moves to the top of the strip. The strip can sit in the bottom corners, stops polling while it is hidden, and the strip window finally receives live settings changes. Also: a hotkey with no modifiers now works while Ctrl or Shift is held, a long pause between frames no longer drags the FPS reading down, the graphics card is chosen over the APU, and a skipped temperature read no longer blanks the value. 2.10.0: a game that takes the display exclusively is named for what it is. The strip stays hidden instead of being drawn where it cannot be seen, and the settings window tells you to set the game to Borderless to get it back. 2.9.0: the settings window is a normal program window again - system title bar with minimize, restore and close, a taskbar button, and no always-on-top, so it is never in the way of what he is looking at. The in-game strip is tied to the game window it measures: it appears only while that game has the foreground, sits inside the game's window, moves with it, and hides the moment the game loses the foreground or closes, instead of staying over whatever he opens next. 2.8.0: hotspot, GPU fan speed, GPU memory in MB and CPU temperature are readings of their own now, each with a card, a switch and a place in the strip. CPU load is measured over a full second, the same figure Task Manager shows. Frame counting ignores the second event a frame can produce, which is what made the FPS read double. 2.7.2: the in-game strip sits at the top of the chosen screen edge (top-left or top-right) instead of the middle, and stays anchored there when its height changes. 2.7.1: a settings window saved in the old Game overlay layout now opens as a normal panel again, and that layout is no longer offered there because the strip is its own window. The overlay hotkey also brings back a minimized settings window. 2.7.0: two windows - a settings window and a separate in-game strip. The strip is a fixed, click-through, non-activating layer that cannot be clicked, dragged or focused, and it is shown and hidden by itself when a game starts and ends. The settings window minimizes while a game runs. The strip no longer draws the animated background or the backdrop blur, and the frame-timing session runs only while a game is in front with the FPS reading on. 2.6.0: System section - start with Windows switch, a global overlay hotkey that also works inside a game, CSV logging of every reading. Per-game profiles that switch a saved look on when a game is in front. 2.5.0: CPU temperature on AMD Ryzen through the PawnIO driver (installed separately by the user; shows -- without it). 2.4.0: choose which readings show, font and accent colour, last-minute graphs, warning colours at thresholds, Mini layout (two numbers), Size slider now scales the whole panel. 2.3.0: six styles (Liquid glass, Terminal, Blueprint, Capsule, Brutal, Carbon) in Settings > Style; audit fixes. 2.2.1: the overlay strip can be dragged anywhere by its body; right-click opens settings; the settings drawer enlarges the strip so it is usable. Appearance controls: frame (none, hairline, glow), background (glass, solid, clear), backdrop blur, corner radius, opacity and scale. A game overlay strip that pins itself to the left or right screen edge and switches in by itself when a fullscreen game takes the foreground. No outer border and no window shadow by default. F9 toggles the strip, F10 click-through, Ctrl+Alt+H gives the mouse back. GPU sensors still come from ADLX at runtime when the driver provides them."
             fi
             echo "--- release state ---"
             gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
           } 2>&1 | tee release.log
-
-      # One-off for the 2.10.x line: 2.10.1 and the 2.10.2 build that replaced it
-      # are retired so the Releases page carries one current build. Harmless
-      # once they are gone.
-      - name: Retire the older releases
-        id: retire
-        if: success()
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          {
-            for TAG in v2.10.1 v2.10.2; do
-              if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                gh release delete "$TAG" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" \
-                  && echo "deleted release and tag $TAG" \
-                  || echo "could not delete $TAG"
-              else
-                echo "no release $TAG"
-              fi
-            done
-            echo "--- releases now ---"
-            gh release list --repo "$GITHUB_REPOSITORY" --limit 20
-            echo "--- tags now ---"
-            git ls-remote --tags origin | sed 's|.*refs/tags/||'
-          } 2>&1 | tee retire.log
 
       - name: Upload artifact
         id: artifact
@@ -205,7 +187,6 @@ jobs:
             build.log
             release.log
             repair.log
-            retire.log
 
       - name: Report outcome
         id: report
@@ -238,12 +219,6 @@ jobs:
             echo
             echo '```'
             if [ -f repair.log ]; then cat repair.log; else echo "(repair step did not run)"; fi
-            echo '```'
-            echo
-            echo "### Retired releases"
-            echo
-            echo '```'
-            if [ -f retire.log ]; then cat retire.log; else echo "(retire step did not run)"; fi
             echo '```'
             echo
             echo "### Build log, last 80 lines"
