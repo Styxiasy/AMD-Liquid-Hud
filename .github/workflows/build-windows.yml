@@ -1,4 +1,5 @@
 name: Build Windows app
+# 3.1.2 release notes: bullet length is checked below, so a long bullet fails the release step.
 
 on:
   push:
