@@ -1,5 +1,11 @@
 # A rebuild is not the same file
 
-Compiling the same source twice does not produce the same installer. The NSIS installer and the program embed a build timestamp and the version resource, so two runs on two machines give two files with different sha256 digests. That is why a digest is only ever true of the exact file that was published, and why re-running a build is never a way to refresh a release: the re-run produces different bytes, and the publish step will not replace bytes that are already published.
+Compiling the same source twice does not produce the same installer. The NSIS installer and the program embed a build timestamp and the version resource, so two runs give two files with different sha256 digests. A digest is therefore only true of the exact file that was published, and a re-run is never a way to refresh a release.
 
-The publish step enforces that. When a release already carries its installer, it applies the notes from `docs/release-notes/<tag>.md` and then compares the rebuilt installer's sha256 with the published one. If they match it uploads nothing. If they differ it prints both digests, leaves the release untouched, and fails the build, so a person decides instead of a re-run quietly changing what someone already downloaded.
+The publish step has three cases, and only the first can mean something went wrong:
+
+- **No release for this version.** It publishes the installer and the portable exe. If that fails, the build fails, because a build that cannot publish did not finish its job.
+- **The release exists and the rebuilt installer matches it byte for byte.** It applies the notes from `docs/release-notes/<tag>.md` and uploads nothing.
+- **The release exists and the rebuilt installer differs.** It still applies the notes, because the notes come from a committed file and are the intended state of the page, then prints both digests and a line saying the release is already published and its bytes are frozen. Nothing is uploaded. The build stays green, because nothing went wrong: this is what an unchanged version looks like when it is rebuilt.
+
+The state it prints after every case carries `isDraft` and `isLatest`, so a release that slipped to draft or stopped being the latest is visible in the log.

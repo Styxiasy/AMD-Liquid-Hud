@@ -260,9 +260,12 @@ jobs:
       # docs/ in the same push. The page is part of the release, not a favour
       # afterwards: 3.1.0 shipped the live chart and the accent that follows the
       # load while the page still described 3.0.1.
-      # A build that cannot publish did not finish its job, so this step fails
-      # the build rather than going red quietly inside a green one.
-      - name: Publish release (fails the build when it cannot publish)
+      # Three cases, and only one of them can mean something went wrong:
+      # no release for this version, so publish and fail loudly if that fails;
+      # a release whose bytes match, so apply the notes and upload nothing;
+      # a release whose bytes differ, so apply the notes, print both digests and
+      # leave the frozen bytes alone, because a rebuild is never the same file.
+      - name: Publish release (fails the build only if publishing fails)
         id: release
         if: success()
         shell: bash
@@ -334,11 +337,12 @@ jobs:
                     echo "the rebuilt installer is not the published one:"
                     echo "  published: $PUBLISHED"
                     echo "  rebuilt:   $LOCAL"
-                    echo "expected for an unchanged version, because a rebuild embeds a new timestamp;"
-                    echo "see docs/release-bytes.md. Nothing was uploaded."
+                    echo "this release is already published and its bytes are frozen: nothing was uploaded."
+                    echo "a rebuild embeds a new timestamp, so this is normal for an unchanged version;"
+                    echo "see docs/release-bytes.md"
                     echo "--- release state ---"
                     gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
-                    exit 1
+                    exit 0
                   fi
                   echo "installer bytes match the published ones; nothing to upload"
                   echo "--- release state ---"
