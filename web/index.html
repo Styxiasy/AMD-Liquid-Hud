@@ -1269,6 +1269,19 @@ body[data-role="overlay"] .metric {
   -webkit-backdrop-filter: none !important;
 }
 
+/* The strip's window is sized from this panel's measured height, so the panel
+   has to be free to grow past the window it is sitting in. Clamping it to
+   100vh made every fit ask for the height it already had: the rows below the
+   old edge stayed cut off no matter what. It also stays anchored to the top,
+   so a strip taller than the screen loses its bottom rows, not its first. */
+body[data-role="overlay"] {
+  place-items: start center;
+}
+
+body[data-role="overlay"] #overlay {
+  max-height: none;
+}
+
 /* Every layout needs room for the drawer, which has many sections. */
 body[data-settings="open"] #overlay { min-height: 640px; }
 
