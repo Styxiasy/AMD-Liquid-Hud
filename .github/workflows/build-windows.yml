@@ -321,14 +321,29 @@ jobs:
             if [ -n "$ALREADY" ]; then
               case ",$ALREADY," in
                 *",$SETUP_NAME,"*)
+                  # The release already carries this installer. Published bytes
+                  # are what he downloads and what a digest was quoted for, so
+                  # they are never replaced silently: a rebuild that differs is a
+                  # decision for a person, not something to upload over.
+                  PUBLISHED=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+                    --jq ".assets[] | select(.name == \"$SETUP_NAME\") | .digest")
+                  LOCAL="sha256:$(sha256sum "$SETUP" | cut -d' ' -f1)"
+                  if [ "$PUBLISHED" != "$LOCAL" ]; then
+                    echo "the rebuilt installer is not the published one:"
+                    echo "  published: $PUBLISHED"
+                    echo "  rebuilt:   $LOCAL"
+                    echo "refusing to replace published bytes; a person decides"
+                    exit 1
+                  fi
+                  echo "installer bytes match the published ones; nothing to upload"
                   echo "release $TAG already carries its own files; applying the notes"
                   gh release edit "$TAG" --notes-file "$NOTES_FILE" --repo "$GITHUB_REPOSITORY"
                   echo "--- release state ---"
-                  gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
+                  gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
                   exit 0
                   ;;
               esac
-              echo "release exists, uploading with --clobber"
+              echo "release exists but not with this installer; uploading with --clobber"
               gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
             else
               echo "creating release"
@@ -337,7 +352,7 @@ jobs:
                 --notes-file "$NOTES_FILE"
             fi
             echo "--- release state ---"
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,assets
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isLatest,assets
           } 2>&1 | tee release.log
 
       - name: Upload artifact
