@@ -117,7 +117,10 @@ jobs:
               if (Test-Path $root) {
                 foreach ($k in Get-ChildItem $root) {
                   $props = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
-                  if ($props.DisplayName) {
+                  # Only this app's own entry: the full list of everything
+                  # installed on the runner is hundreds of lines and pushed the
+                  # line that failed out of the report.
+                  if ($props.DisplayName -like "*$appName*") {
                     Say "entry: $($k.PSPath) = $($props.DisplayName) uninstall=[$($props.UninstallString)]"
                   }
                 }
@@ -433,7 +436,15 @@ jobs:
             echo "### Uninstall proof log"
             echo
             echo '```'
-            if [ -f uninstall.log ]; then tail -n 80 uninstall.log; else echo "(the uninstall step did not run)"; fi
+            if [ -f uninstall.log ]; then
+              # The line that failed comes first, then the tail: a dump of the
+              # whole machine used to fill the budget and hide it.
+              grep -n -E "^(FAIL|PASS|planted|state:|installer exit|uninstaller exit)" uninstall.log | head -60
+              echo '--- last 30 lines ---'
+              tail -n 30 uninstall.log
+            else
+              echo "(the uninstall step did not run)"
+            fi
             echo '```'
             echo
             echo "### Build log, last 80 lines"
