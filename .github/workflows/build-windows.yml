@@ -264,6 +264,15 @@ jobs:
           $count = Entry-Count
           if ($count -ne 1) { Stop-Here "expected one uninstall entry, found $count" }
           Say 'PASS exactly one uninstall entry'
+          # Where the entry lives is part of the upgrade path: an install into
+          # Program Files registers for the machine, and an uninstall looks there.
+          $machineEntry = @(
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+          ) | Where-Object { Test-Path (Join-Path $_ $appName) }
+          if (-not $machineEntry) { Stop-Here 'the install over the old copy did not register under HKLM' }
+          if (Test-Path $userKey) { Stop-Here 'the install over the old copy registered under HKCU' }
+          Say 'PASS the entry is registered for the machine and not for the user'
 
           # The task the app creates for itself, pointing at the installed exe,
           # and settings the app would have written.
