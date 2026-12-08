@@ -135,9 +135,35 @@
     };
   }
 
+  /* The size control. The slider's ends and the three named steps live here so
+     the page, the saved profile and the tests all read one set of numbers: a
+     preset the buttons offer is always a value the slider can show, and a
+     profile edited by hand cannot leave the panel at a size no control can
+     reach. */
+  const SCALE_MIN = 70;
+  const SCALE_MAX = 160;
+  const SCALE_DEFAULT = 100;
+  const SIZE_PRESETS = { small: 85, normal: SCALE_DEFAULT, large: 130 };
+
+  function clampScale(value, fallback) {
+    const base = typeof fallback === "number" && Number.isFinite(fallback) ? fallback : SCALE_DEFAULT;
+    const wanted = typeof value === "number" && Number.isFinite(value) ? value : base;
+    return Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.round(wanted)));
+  }
+
+  function sizePreset(name) {
+    return Object.prototype.hasOwnProperty.call(SIZE_PRESETS, name) ? SIZE_PRESETS[name] : SCALE_DEFAULT;
+  }
+
   const api = {
     HEX: HEX,
     HOT: HOT,
+    SCALE_MIN: SCALE_MIN,
+    SCALE_MAX: SCALE_MAX,
+    SCALE_DEFAULT: SCALE_DEFAULT,
+    SIZE_PRESETS: SIZE_PRESETS,
+    clampScale: clampScale,
+    sizePreset: sizePreset,
     DEFAULT_ACCENT: DEFAULT_ACCENT,
     hexToRgb: hexToRgb,
     rgbToHex: rgbToHex,

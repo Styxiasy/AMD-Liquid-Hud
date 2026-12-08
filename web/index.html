@@ -669,15 +669,15 @@ body[data-layout="minimal"] .metric-value {
    game runs. Rust pins the window to the edge; this only shapes the content. */
 
 body[data-layout="overlay"] #overlay {
-  width: min(238px,100vw);
-  min-width: 186px;
+  width: min(186px,100vw);
+  min-width: 150px;
   border-radius: calc(var(--radius) * var(--scale) * .6);
 }
 
 body[data-layout="overlay"] header {
-  height: 38px;
-  padding: 0 8px 0 10px;
-  gap: 8px;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  gap: 6px;
 }
 
 body[data-layout="overlay"] .brand-copy,
@@ -688,42 +688,42 @@ body[data-layout="overlay"] .metric-detail {
 }
 
 body[data-layout="overlay"] #hud {
-  padding: 7px;
+  padding: 5px;
 }
 
 body[data-layout="overlay"] .hud-grid {
   grid-template-columns: 1fr;
-  gap: 5px;
+  gap: 3px;
 }
 
 body[data-layout="overlay"] .metric {
-  height: 52px;
-  padding: 7px 9px 6px;
-  border-radius: 10px;
+  height: 36px;
+  padding: 4px 7px 3px;
+  border-radius: 8px;
 }
 
 body[data-layout="overlay"] .metric-value {
-  margin-top: 4px;
-  font-size: 18px;
+  margin-top: 1px;
+  font-size: 14px;
   line-height: 1;
 }
 
 body[data-layout="overlay"] .metric-unit {
-  font-size: 9px;
+  font-size: 8px;
 }
 
 body[data-layout="overlay"] .progress {
-  right: 9px;
-  bottom: 6px;
-  left: 9px;
+  right: 7px;
+  bottom: 3px;
+  left: 7px;
   height: 2px;
 }
 
 body[data-layout="overlay"] .metric::before {
-  width: 70px;
-  height: 70px;
-  top: -34px;
-  right: -30px;
+  width: 54px;
+  height: 54px;
+  top: -26px;
+  right: -24px;
 }
 
 body[data-layout="overlay"][data-settings="open"] #overlay {
@@ -1225,10 +1225,10 @@ body[data-chart="line"][data-layout="corner"] .spark {
   height: 26px;
 }
 body[data-chart="line"][data-layout="overlay"] .spark {
-  top: 22px;
-  right: 8px;
-  width: 46%;
-  height: 20px;
+  top: 14px;
+  right: 6px;
+  width: 44%;
+  height: 15px;
 }
 body[data-chart="line"][data-layout="corner"] .progress,
 body[data-chart="line"][data-layout="bar"] .progress,
@@ -1655,6 +1655,29 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </button>
     </div>
 
+    <!-- First in the drawer on purpose: the size of the strip is the thing he
+         asked to change and could not find, and a control ten sections down is
+         a control that does not exist. -->
+    <div class="settings-section">
+      <div class="settings-label">Game overlay size</div>
+
+      <div class="choice-grid" id="sizePresets" style="grid-template-columns:repeat(3,1fr)">
+        <button class="choice" data-size="small">Small</button>
+        <button class="choice active" data-size="normal">Normal</button>
+        <button class="choice" data-size="large">Large</button>
+      </div>
+
+      <div class="range-row" style="margin-top:8px">
+        <input id="scaleRange" type="range" min="70" max="160" value="100">
+        <output class="range-output" id="scaleOutput">100%</output>
+      </div>
+
+      <p class="note" style="margin-top:8px">
+        The strip's text and rows together, from 70% to 160%. Saved the moment you move it and kept
+        across restarts.
+      </p>
+    </div>
+
     <div class="settings-section">
       <div class="settings-label">Layout</div>
 
@@ -1749,15 +1772,6 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       <div class="range-row">
         <input id="opacityRange" type="range" min="45" max="100" value="90">
         <output class="range-output" id="opacityOutput">90%</output>
-      </div>
-    </div>
-
-    <div class="settings-section">
-      <div class="settings-label">Size (scales text and panel)</div>
-
-      <div class="range-row">
-        <input id="scaleRange" type="range" min="70" max="160" value="100">
-        <output class="range-output" id="scaleOutput">100%</output>
       </div>
     </div>
 
@@ -2645,7 +2659,7 @@ function loadSettingsFrom(saved) {
   merged.background = choice(merged.background,["glass","solid","clear"],d.background);
   merged.overlaySide = choice(merged.overlaySide,["left","right","bottom-left","bottom-right"],d.overlaySide);
   merged.opacity = number(merged.opacity,45,100,d.opacity);
-  merged.scale = number(merged.scale,70,160,d.scale);
+  merged.scale = HudLogic.clampScale(merged.scale,d.scale);
   merged.font = choice(merged.font,FONTS,d.font);
   merged.miniA = choice(merged.miniA,METRIC_KEYS,d.miniA);
   merged.miniB = choice(merged.miniB,METRIC_KEYS,d.miniB);
@@ -2884,6 +2898,9 @@ function applySettings() {
   $("#autoTheme").checked = settings.autoTheme;
   $("#scaleRange").value = settings.scale;
   $("#scaleOutput").textContent = `${settings.scale}%`;
+  $$("#sizePresets .choice").forEach(button => {
+    button.classList.toggle("active",HudLogic.sizePreset(button.dataset.size) === settings.scale);
+  });
   $("#alwaysOnTop").checked = settings.alwaysOnTop;
   $("#clickThrough").checked = settings.clickThrough;
   $("#reduceMotion").checked = settings.reduceMotion;
@@ -3260,9 +3277,17 @@ $("#opacityRange").addEventListener("input",event => {
 });
 
 $("#scaleRange").addEventListener("input",event => {
-  settings.scale = Number(event.target.value);
+  settings.scale = HudLogic.clampScale(Number(event.target.value),settings.scale);
   saveSettings();
   applySettings();
+});
+
+$$("#sizePresets .choice").forEach(button => {
+  button.addEventListener("click",() => {
+    settings.scale = HudLogic.sizePreset(button.dataset.size);
+    saveSettings();
+    applySettings();
+  });
 });
 
 $("#alwaysOnTop").addEventListener("change",async event => {

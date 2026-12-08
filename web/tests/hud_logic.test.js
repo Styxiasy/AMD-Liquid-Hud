@@ -89,3 +89,23 @@ test("a bad colour falls back instead of breaking the theme", () => {
   assert.equal(theme.accent, H.DEFAULT_ACCENT);
   assert.equal(theme.second, "#00ff00");
 });
+
+test("every size preset is a value the slider can show", () => {
+  Object.keys(H.SIZE_PRESETS).forEach(name => {
+    const scale = H.sizePreset(name);
+    assert.ok(scale >= H.SCALE_MIN && scale <= H.SCALE_MAX, `${name} is outside the slider's range`);
+    assert.equal(H.clampScale(scale, H.SCALE_DEFAULT), scale);
+  });
+});
+
+test("an unknown size preset falls back to the normal size", () => {
+  assert.equal(H.sizePreset("enormous"), H.SCALE_DEFAULT);
+  assert.equal(H.sizePreset(undefined), H.SCALE_DEFAULT);
+});
+
+test("a saved scale outside the slider's range is clamped into it", () => {
+  assert.equal(H.clampScale(500, H.SCALE_DEFAULT), H.SCALE_MAX);
+  assert.equal(H.clampScale(10, H.SCALE_DEFAULT), H.SCALE_MIN);
+  assert.equal(H.clampScale("big", H.SCALE_DEFAULT), H.SCALE_DEFAULT);
+  assert.equal(H.clampScale(Number.NaN, 120), 120);
+});

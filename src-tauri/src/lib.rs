@@ -277,7 +277,12 @@ fn fit_window(
 ) {
     let overlay = layout == "overlay" || layout == "mini";
     let top = layout == "mini";
-    let minimum = if layout == "vertical" || layout == "overlay" {
+    // The strip is 186 px wide at 100% and shrinks with the size control, so
+    // the overlay window follows it down to the narrowest the page can draw
+    // (150 px) instead of leaving a transparent band beside a smaller panel.
+    let minimum = if layout == "overlay" {
+        150.0
+    } else if layout == "vertical" {
         200.0
     } else if top {
         100.0
