@@ -15,6 +15,41 @@ injected into any game.
 
 <p align="center"><sub>The in-game strip, shown with the app's built-in sample readings.</sub></p>
 
+## Install
+
+Download from the [latest release](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
+
+- `AMD.Liquid.HUD_<version>_x64-setup.exe`: the installer. It installs for every
+  user into `C:\Program Files\AMD Liquid HUD`, so Windows asks for permission
+  once, at install.
+- `amd-liquid-hud.exe`: portable, no installation.
+
+Installing a newer build over an older one replaces it in place and keeps your
+settings. Installing over a build from before 3.1.1, which installed for your
+account only, first removes that build, its entry in Apps and Features and its
+logon task, so you never end up with two of everything.
+
+Uninstalling from Apps and Features removes the program, the shortcuts, the
+logon task and the app's own entry, and asks whether to delete your settings and
+per-game profiles.
+
+The settings gear in the header opens the panel; right-clicking the panel does
+the same.
+
+## Requirements
+
+- **Windows 10 or 11, 64-bit.** The WebView2 runtime is needed; it ships with
+  Windows 11 and current Windows 10, and the app tells you if it is missing.
+- **An AMD GPU with a current Adrenalin driver** for the six ADLX readings:
+  GPU temperature, hotspot, power, fan speed, GPU clock and VRAM clock. On any
+  other card those six show a dash and everything else keeps working.
+- **Optional:** [PawnIO](https://pawnio.eu) plus running as administrator for
+  CPU temperature. Windows gives ordinary programs no CPU die temperature, so
+  this one value needs a signed driver the app does not ship.
+- **Optional:** membership of the **Performance Log Users** group, or running
+  elevated, for the FPS reading. Windows only lets those accounts control an
+  ETW trace session. Without it the FPS card stays at `N/A`.
+
 ## Readings
 
 Ten readings, each with its own card, its own switch, and a place in the strip:
@@ -105,78 +140,6 @@ Keys: `F9` shows and hides the strip (global, works inside a game). `F10`
 click-through, `F11` next layout, `F12` next theme, `Esc` closes the drawer.
 While click-through is on, `Ctrl + Alt + H` gives the mouse back to the window.
 
-## Requirements
-
-- **Windows 10 or 11, 64-bit.** The WebView2 runtime is needed; it ships with
-  Windows 11 and current Windows 10, and the app tells you if it is missing.
-- **An AMD GPU with a current Adrenalin driver** for the six ADLX readings:
-  GPU temperature, hotspot, power, fan speed, GPU clock and VRAM clock. On any
-  other card those six show a dash and everything else keeps working.
-- **Optional:** [PawnIO](https://pawnio.eu) plus running as administrator for
-  CPU temperature. Windows gives ordinary programs no CPU die temperature, so
-  this one value needs a signed driver the app does not ship.
-- **Optional:** membership of the **Performance Log Users** group, or running
-  elevated, for the FPS reading. Windows only lets those accounts control an
-  ETW trace session. Without it the FPS card stays at `N/A`.
-
-## Install
-
-Download from the [latest release](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
-
-- `AMD.Liquid.HUD_<version>_x64-setup.exe`: the installer. It installs for every
-  user into `C:\Program Files\AMD Liquid HUD`, so Windows asks for permission
-  once, at install.
-- `amd-liquid-hud.exe`: portable, no installation.
-
-Installing a newer build over an older one replaces it in place and keeps your
-settings. Installing over a build from before 3.1.1, which installed for your
-account only, first removes that build, its entry in Apps and Features and its
-logon task, so you never end up with two of everything.
-
-Uninstalling from Apps and Features removes the program, the shortcuts, the
-logon task and the app's own entry, and asks whether to delete your settings and
-per-game profiles.
-
-The settings gear in the header opens the panel; right-clicking the panel does
-the same.
-
-## Build from source
-
-Windows with Rust (stable), Node 20+ and the WebView2 runtime:
-
-```
-npm install
-npm run tauri build
-cargo test --manifest-path src-tauri/Cargo.toml
-```
-
-Output:
-
-- `src-tauri/target/release/amd-liquid-hud.exe`
-- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_<version>_x64-setup.exe`
-
-No AMD SDK is needed to compile: the ADLX entry points are resolved at run time,
-so the app builds on a machine that has never seen an AMD driver. The GitHub
-Actions workflow in `.github/workflows/` does the same on `windows-latest` for
-every push to `main`, and publishes both files.
-
-## Security
-
-- **Nothing runs from a folder an ordinary program can write.** The logon task
-  runs with the privileges the frame counter needs, so the program it starts
-  must live where only an administrator can put a file. That is why the app
-  installs per machine into Program Files rather than into your own folder.
-- **The graphics library is loaded from the system folder only**, by name with
-  the search restricted to it, so a copy left next to the app is never picked up.
-- **The CPU temperature module is compiled into the app** and handed to the
-  signed PawnIO driver in memory. There is no file on disk for anything to
-  replace.
-- **No network access.** The build contains no HTTP client, no telemetry and no
-  update check, and the fonts are bundled rather than fetched.
-- **No auto-update.** A fix reaches you when you install a newer build, which is
-  the trade for having no updater that could itself be attacked. Watch the
-  releases page for one.
-
 ## How it reads the hardware without a driver
 
 The app ships no driver, installs no service, and injects nothing into other
@@ -197,6 +160,43 @@ explained instead of guessed at:
 - `%LOCALAPPDATA%\AMDLiquidHUD\adlx.log`
 - `%LOCALAPPDATA%\AMDLiquidHUD\cputemp.log`
 - `%LOCALAPPDATA%\AMDLiquidHUD\logs\readings-<date>.csv` when the CSV log is on
+
+## Security
+
+- **Nothing runs from a folder an ordinary program can write.** The logon task
+  runs with the privileges the frame counter needs, so the program it starts
+  must live where only an administrator can put a file. That is why the app
+  installs per machine into Program Files rather than into your own folder.
+- **The graphics library is loaded from the system folder only**, by name with
+  the search restricted to it, so a copy left next to the app is never picked up.
+- **The CPU temperature module is compiled into the app** and handed to the
+  signed PawnIO driver in memory. There is no file on disk for anything to
+  replace.
+- **No network access.** The build contains no HTTP client, no telemetry and no
+  update check, and the fonts are bundled rather than fetched.
+- **No auto-update.** A fix reaches you when you install a newer build, which is
+  the trade for having no updater that could itself be attacked. Watch the
+  releases page for one.
+
+## Build from source
+
+Windows with Rust (stable), Node 20+ and the WebView2 runtime:
+
+```
+npm install
+npm run tauri build
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+Output:
+
+- `src-tauri/target/release/amd-liquid-hud.exe`
+- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_<version>_x64-setup.exe`
+
+No AMD SDK is needed to compile: the ADLX entry points are resolved at run time,
+so the app builds on a machine that has never seen an AMD driver. The GitHub
+Actions workflow in `.github/workflows/` does the same on `windows-latest` for
+every push to `main`, and publishes both files.
 
 ## Project layout
 
@@ -219,15 +219,6 @@ src-tauri/modules/                 the PawnIO module (LGPL 2.1, unmodified)
 
 ## Status
 
-CI builds the app and runs its unit tests on `windows-latest` on every push, and
-publishes the installer and the portable exe. It also installs the build, plants
-the logon task, uninstalls silently, and checks that the program, the entry, the
-settings and the task are all gone, so a broken uninstaller fails the build
-instead of reaching you. That proves it compiles, that the parts with tests
-behave, and that the installer keeps its promises; it cannot prove what your
-machine reports.
+CI builds and tests it on `windows-latest` on every push, and proves the installer and the uninstaller work by installing the build and removing it silently, checking that the program, its entry, the settings and the logon task are all gone.
 
-The two parts that depend on the machine are the ADLX readings, which need a
-supported AMD card and driver, and the frame counter, which needs the ETW
-permission above. If either stays at a dash on your machine, the log named in
-this file says why.
+The ADLX readings and the frame counter are the two parts that depend on the machine; if either stays at a dash, the log named above says why.
