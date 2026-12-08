@@ -80,7 +80,9 @@ jobs:
       # installs the build, plants the logon task the app itself would create,
       # then uninstalls silently and asserts the program, its entry, its data
       # (both folders: the installer's own and the one the app writes to) and
-      # the task are all gone. It also proves the move from a per-user
+      # the task are all gone. Nothing planted there is executed by the install:
+      # the old per-user folder, its shortcuts and its registry entries are
+      # removed by the installer itself. It also proves the move from a per-user
       # install: a leftover per-user entry, folder and task must be taken by the
       # install rather than sitting next to the new one.
       - name: Prove the installer and the uninstaller
@@ -93,6 +95,11 @@ jobs:
           $machineDir = Join-Path $env:ProgramFiles $appName
           $userDir = Join-Path $env:LOCALAPPDATA $appName
           $userKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
+          $userStartMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+          $userLink = Join-Path $userStartMenu ($appName + '.lnk')
+          $userDesktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) ($appName + '.lnk')
+          $userAppKey = "HKCU:\Software\$appName"
+          $userRun = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           # Two folders, and both have to go: the bundle id folder the installer
           # itself knows about, and the one the app writes its logs to, which
           # the installer has never heard of. Checking only the first is how
@@ -108,7 +115,7 @@ jobs:
           Set-Content -Path $log -Value "uninstall proof for $env:GITHUB_SHA"
           function Say([string]$line) { Write-Host $line; Add-Content -Path $log -Value $line }
           function Dump-State {
-            Say "state: machineDir=$(Test-Path $machineDir) userDir=$(Test-Path $userDir) userKey=$(Test-Path $userKey) dataDir=$(Test-Path $dataDir) logDir=$(Test-Path $logDir)"
+            Say "state: machineDir=$(Test-Path $machineDir) userDir=$(Test-Path $userDir) userKey=$(Test-Path $userKey) dataDir=$(Test-Path $dataDir) logDir=$(Test-Path $logDir) link=$(Test-Path $userLink) desktopLink=$(Test-Path $userDesktopLink) appKey=$(Test-Path $userAppKey)"
             Say "state: task=$(Task-Exists) entries=$(Entry-Count)"
             foreach ($root in @(
               'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
@@ -170,16 +177,26 @@ jobs:
           $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
           if (-not $setup) { Stop-Here 'no installer was produced' }
 
-          # A per-user install as an older build would have left it: a folder, an
-          # entry and a logon task that points into that folder.
+          # A per-user install as an older build would have left it: a folder with
+          # a program and an uninstaller in it, a Start Menu shortcut, a desktop
+          # shortcut, an Apps and Features entry, the app's own registry key, a
+          # Run value and a logon task pointing into that folder. The uninstaller
+          # is a copy of whoami.exe and must never run: the install removes the
+          # folder itself rather than executing anything a user can replace.
           New-Item -ItemType Directory -Force -Path $userDir | Out-Null
           Copy-Item (Join-Path $env:SystemRoot 'System32\whoami.exe') (Join-Path $userDir 'uninstall.exe')
           Set-Content -Path (Join-Path $userDir 'amd-liquid-hud.exe') -Value 'stale build'
           New-Item -Path $userKey -Force | Out-Null
           Set-ItemProperty -Path $userKey -Name 'DisplayName' -Value $appName
           Set-ItemProperty -Path $userKey -Name 'UninstallString' -Value ('"' + (Join-Path $userDir 'uninstall.exe') + '"')
+          New-Item -ItemType Directory -Force -Path $userStartMenu | Out-Null
+          Set-Content -Path $userLink -Value 'shortcut'
+          Set-Content -Path $userDesktopLink -Value 'shortcut'
+          New-Item -Path $userAppKey -Force | Out-Null
+          New-Item -Path $userRun -Force | Out-Null
+          Set-ItemProperty -Path $userRun -Name $appName -Value (Join-Path $userDir 'amd-liquid-hud.exe')
           schtasks /Create /TN $appName /TR "`"$(Join-Path $userDir 'amd-liquid-hud.exe')`" --autostart" /SC ONLOGON /RL HIGHEST /F | Out-Null
-          Say 'planted a per-user install, its entry and its logon task'
+          Say 'planted a per-user install, its shortcuts, its registry entries and its logon task'
 
           # Install this build over it.
           $installer = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
@@ -192,6 +209,14 @@ jobs:
           Say 'PASS the old per-user folder is gone'
           if (Test-Path $userKey) { Stop-Here 'the old per-user uninstall entry is still there' }
           Say 'PASS the old per-user entry is gone'
+          if (Test-Path $userLink) { Stop-Here "the old Start Menu shortcut is still there: $userLink" }
+          if (Test-Path $userDesktopLink) { Stop-Here "the old desktop shortcut is still there: $userDesktopLink" }
+          Say 'PASS the old shortcuts are gone'
+          if (Test-Path $userAppKey) { Stop-Here "the old app registry key is still there: $userAppKey" }
+          if (Get-ItemProperty -Path $userRun -Name $appName -ErrorAction SilentlyContinue) {
+            Stop-Here 'the old Run value is still there'
+          }
+          Say 'PASS the old registry entries are gone'
           if (Task-Exists) { Stop-Here 'the logon task of the old build survived the install' }
           Say 'PASS the old logon task is gone'
           $count = Entry-Count

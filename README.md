@@ -22,12 +22,16 @@ Download from the [latest release](https://github.com/Styxiasy/amd-liquid-hud/re
 - `AMD.Liquid.HUD_<version>_x64-setup.exe`: the installer. It installs for every
   user into `C:\Program Files\AMD Liquid HUD`, so Windows asks for permission
   once, at install.
-- `amd-liquid-hud.exe`: portable, no installation.
+- `amd-liquid-hud.exe`: portable, no installation. Start with Windows is only
+  offered by the installed copy, because a task that runs a program at sign-in
+  with administrator rights must not point at a folder you can write to.
 
 Installing a newer build over an older one replaces it in place and keeps your
 settings. Installing over a build from before 3.1.1, which installed for your
-account only, first removes that build, its entry in Apps and Features and its
-logon task, so you never end up with two of everything.
+account only, first removes that build: its folder, its shortcuts, its entry in
+Apps and Features and its logon task. The old build's own uninstaller is not run
+to do it, because it sits in a folder you can write to and the installer runs as
+administrator; the installer does that work itself.
 
 Uninstalling from Apps and Features removes the program, the shortcuts, the
 logon task and the app's own entry, and asks whether to delete your settings,
@@ -190,7 +194,11 @@ explained instead of guessed at:
 - **Nothing runs from a folder an ordinary program can write.** The logon task
   runs with the privileges the frame counter needs, so the program it starts
   must live where only an administrator can put a file. That is why the app
-  installs per machine into Program Files rather than into your own folder.
+  installs per machine into Program Files rather than into your own folder, why
+  the portable copy is refused the task, and why installing over an old per-user
+  build deletes it instead of running the uninstaller inside it. No code from a
+  folder you can write to is executed with administrator rights anywhere in the
+  install, the upgrade or the uninstall.
 - **The logon task is registered from memory.** Its definition goes to the Task
   Scheduler directly, so it never sits in a file that another program could
   replace before an administrator registers it, and the system tool used for

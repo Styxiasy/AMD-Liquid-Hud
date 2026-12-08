@@ -23,6 +23,43 @@ pub const TASK_NAME: &str = "AMD Liquid HUD";
 const AUTOSTART_FLAG: &str = "--autostart";
 const REGISTER_FLAG: &str = "--register-autostart";
 
+const NOT_INSTALLED: &str = "Start with Windows needs the installed copy. This one \
+is running from a folder any program running as you can write to, and a task that \
+starts it at sign-in with administrator rights would run whatever is in that folder. \
+Install AMD Liquid HUD with the installer to use this.";
+
+/// Refuses to register the logon task for a copy that lives where an ordinary
+/// program can write.
+///
+/// The task starts the program at sign-in with the highest available
+/// privileges. Pointed at a folder the user can write to, it would start
+/// whatever had been put there by the next sign-in, elevated and without a
+/// prompt, which is the hole the per-machine install exists to close. So the
+/// task is only ever registered for a copy under Program Files, and the
+/// portable copy keeps working without it.
+pub fn installed_copy() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let Some(folder) = exe.parent() else {
+        return Err(NOT_INSTALLED.to_string());
+    };
+    // Belt and braces: the environment could name anything, so a folder inside
+    // the user's own profile is refused even if some variable calls it Program
+    // Files.
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        if folder.starts_with(std::path::Path::new(&profile)) {
+            return Err(NOT_INSTALLED.to_string());
+        }
+    }
+    for root in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(base) = std::env::var_os(root) {
+            if folder.starts_with(std::path::Path::new(&base)) {
+                return Ok(());
+            }
+        }
+    }
+    Err(NOT_INSTALLED.to_string())
+}
+
 /// True when the Scheduled Task exists.
 pub fn is_registered() -> bool {
     #[cfg(target_os = "windows")]
@@ -45,6 +82,7 @@ pub fn is_registered() -> bool {
 pub fn register() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        installed_copy()?;
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
         let user = current_user()?;
         let definition = task_xml(&user, &exe.to_string_lossy());

@@ -153,6 +153,11 @@ async fn set_autostart(enabled: bool) -> Result<String, String> {
         if !enabled && !autostart::is_registered() {
             return Ok("done".to_string());
         }
+        if enabled {
+            // Checked before anything else so a copy that must not have a task
+            // is refused here rather than after a Windows approval prompt.
+            autostart::installed_copy()?;
+        }
         let direct = if enabled { autostart::register() } else { autostart::remove() };
         if direct.is_ok() {
             return Ok("done".to_string());
