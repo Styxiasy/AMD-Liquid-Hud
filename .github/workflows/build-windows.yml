@@ -400,6 +400,56 @@ jobs:
       # newer installer was added. This puts the real 2.8.0 exe back from that
       # build's artifact and drops the installer that does not belong there, and
       # does nothing at all once the release is on its own build again.
+      # The one page of the uninstaller that tests cannot judge is how it looks.
+      # This installs the build, starts the real uninstaller with its window,
+      # photographs the screen and puts the picture on the proof-screens branch,
+      # so a person can look at it before the release is tagged. It never fails
+      # the build: a missing picture is reported in the log and nothing else.
+      - name: Photograph the uninstaller page
+        id: screens
+        if: success()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $un = Join-Path $env:ProgramFiles 'AMD Liquid HUD\uninstall.exe'
+          Write-Host "uninstaller present: $(Test-Path $un)"
+          Start-Process -FilePath $un
+          $deadline = (Get-Date).AddSeconds(60)
+          do {
+            Start-Sleep -Seconds 2
+            $wins = @(Get-Process | Where-Object { $_.MainWindowTitle -like '*Uninstall*' })
+          } while (-not $wins -and (Get-Date) -lt $deadline)
+          $wins | ForEach-Object { Write-Host "window: [$($_.MainWindowTitle)] $($_.ProcessName)" }
+          Start-Sleep -Seconds 4
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+          $shot = Join-Path $env:RUNNER_TEMP 'uninstaller-page.png'
+          $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+          Write-Host "screen $($b.Width)x$($b.Height) saved"
+          Get-Process | Where-Object { $_.ProcessName -in @('uninstall', 'Au_') -or $_.MainWindowTitle -like '*Uninstall*' } |
+            ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+          $repo = Join-Path $env:RUNNER_TEMP 'shots'
+          git clone --quiet --depth 1 "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" $repo
+          Push-Location $repo
+          git checkout --quiet --orphan proof-screens
+          git rm -rf --quiet . 2>$null
+          Copy-Item $shot (Join-Path $repo 'uninstaller-page.png')
+          git add uninstaller-page.png
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit --quiet -m "uninstaller page for $($env:GITHUB_SHA)"
+          git push --quiet --force origin proof-screens
+          Pop-Location
+          Write-Host "pushed to proof-screens for $($env:GITHUB_SHA)"
+          exit 0
+
       - name: Keep the 2.8.0 release on its own build
         id: repair
         if: success()
@@ -442,7 +492,9 @@ jobs:
       # leave the frozen bytes alone, because a rebuild is never the same file.
       - name: Publish release (fails the build only if publishing fails)
         id: release
-        if: success()
+        # A commit whose message says [no-release] is built and proved but not
+        # published, so that something can be looked at before it is tagged.
+        if: success() && !contains(github.event.head_commit.message, '[no-release]')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

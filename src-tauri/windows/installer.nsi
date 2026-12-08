@@ -1,3 +1,23 @@
+; ============================================================================
+; THIS FILE IS A COPY OF TAURI'S NSIS TEMPLATE, WITH ONE BLOCK CHANGED.
+;
+; Source: tauri-apps/tauri, tag tauri-cli-v2.13.0,
+;   crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi
+;
+; The one block that differs is under "; Uninstaller Pages", "1. Confirm
+; uninstall page", right after `!include "pages\uninstall-confirm.nsh"`:
+;   - added:   Function un.ConfirmShowKept ... FunctionEnd. It calls the stock
+;              un.ConfirmShow, hides the "Delete app data" check box it made,
+;              and adds a text line saying the settings and logs are kept.
+;   - changed: `!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow` now names
+;              un.ConfirmShowKept.
+; Nothing else differs. Why: the uninstaller deletes no user data (hooks.nsh),
+; and a box that can be ticked and then deletes nothing is worse than no box.
+;
+; To upgrade the Tauri CLI: fetch the same path at the new tag, diff it against
+; this file, expect exactly that block, and re-apply it to the new template.
+; ============================================================================
+
 Target {{installer_target}}
 Unicode {{unicode}}
 ManifestDPIAware true
