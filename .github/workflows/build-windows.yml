@@ -132,9 +132,14 @@ jobs:
             }
             return [bool](& $test)
           }
+          # schtasks exits 1 when the task is gone, which is the answer wanted
+          # here, but GitHub takes the step's exit code from the last native
+          # command that ran, so that code must not be left set.
           function Task-Exists {
             schtasks /Query /TN $appName 2>$null | Out-Null
-            return $LASTEXITCODE -eq 0
+            $code = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
+            return $code -eq 0
           }
           function Entry-Count {
             $roots = @(
@@ -209,6 +214,10 @@ jobs:
           Say 'PASS no uninstall entry is left'
           if (Test-Path $dataDir) { Stop-Here "the uninstall left the app data behind: $dataDir" }
           Say 'PASS the app data is gone'
+          Say 'PASS every check on the install, the upgrade and the uninstall'
+          # Every assertion above passed; end on a success code of our own
+          # rather than leaving the step to inherit one from a tool.
+          exit 0
 
       # The 2.8.0 release was published by a workflow whose APP_VERSION was
       # still pinned to 2.8.0, so the next build's files landed in it instead of
