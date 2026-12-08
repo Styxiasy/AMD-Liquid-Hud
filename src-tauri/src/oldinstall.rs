@@ -33,11 +33,6 @@ const BUNDLE_ID: &str = "com.mohammedsabry.amdliquidhud";
 #[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-/// The folder an earlier per-user build installed into.
-pub fn folder() -> Result<PathBuf, String> {
-    local_folder(FOLDER_NAME)
-}
-
 /// "%LOCALAPPDATA%\<name>" for one of the two literal names above, and
 /// nothing else: the name is never read from outside this file.
 fn local_folder(name: &str) -> Result<PathBuf, String> {
@@ -68,6 +63,22 @@ fn is_reparse_point(meta: &std::fs::Metadata) -> bool {
     }
 }
 
+/// True for an entry that is a directory as far as removal goes: a real
+/// directory, or a junction or directory symlink. Rust reports the second kind
+/// as a symlink and not as a directory, so asking `is_dir` alone sends a
+/// junction down the file path, where DeleteFile refuses it.
+fn is_directory_entry(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x10 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.is_dir()
+    }
+}
+
 /// Removes a directory tree without ever following a reparse point.
 ///
 /// A missing path is success: there is nothing to remove.
@@ -78,7 +89,7 @@ pub fn remove_tree(path: &Path) -> Result<(), String> {
         Err(error) => return Err(format!("could not read {}: {error}", path.display())),
     };
 
-    if meta.is_dir() {
+    if is_directory_entry(&meta) {
         if is_reparse_point(&meta) {
             // The folder itself is a link. Removing the link removes the link.
             return remove_directory(path);
@@ -100,10 +111,10 @@ fn remove_contents(path: &Path) -> Result<(), String> {
         let meta = std::fs::symlink_metadata(&child)
             .map_err(|error| format!("could not read {}: {error}", child.display()))?;
 
-        if meta.is_dir() && !is_reparse_point(&meta) {
+        if is_directory_entry(&meta) && !is_reparse_point(&meta) {
             remove_contents(&child)?;
             remove_directory(&child)?;
-        } else if meta.is_dir() {
+        } else if is_directory_entry(&meta) {
             // A junction or a directory symlink. Removed as a link: the target
             // and everything under it is left exactly as it was.
             remove_directory(&child)?;
