@@ -94,8 +94,36 @@ jobs:
           $userKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
           $dataDir = Join-Path $env:LOCALAPPDATA 'com.mohammedsabry.amdliquidhud'
 
-          function Say([string]$line) { Write-Host $line }
-          function Stop-Here([string]$message) { Write-Host "FAIL: $message"; exit 1 }
+          # Everything this step says goes to uninstall.log as well as the run
+          # log, because the run log is not visible from outside: the build
+          # report issue carries this file, so a failure here can be read
+          # instead of guessed at.
+          $log = 'uninstall.log'
+          Set-Content -Path $log -Value "uninstall proof for $env:GITHUB_SHA"
+          function Say([string]$line) { Write-Host $line; Add-Content -Path $log -Value $line }
+          function Dump-State {
+            Say "state: machineDir=$(Test-Path $machineDir) userDir=$(Test-Path $userDir) userKey=$(Test-Path $userKey) dataDir=$(Test-Path $dataDir)"
+            Say "state: task=$(Task-Exists) entries=$(Entry-Count)"
+            foreach ($root in @(
+              'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+              'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
+              'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall')) {
+              if (Test-Path $root) {
+                foreach ($k in Get-ChildItem $root) {
+                  $props = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
+                  if ($props.DisplayName) {
+                    Say "entry: $($k.PSPath) = $($props.DisplayName) uninstall=[$($props.UninstallString)]"
+                  }
+                }
+              }
+            }
+            schtasks /Query /TN $appName 2>&1 | ForEach-Object { Say "task: $_" }
+            Get-ChildItem -Force $machineDir -ErrorAction SilentlyContinue |
+              ForEach-Object { Say "left in machineDir: $($_.Name)" }
+            Get-ChildItem -Force $userDir -ErrorAction SilentlyContinue |
+              ForEach-Object { Say "left in userDir: $($_.Name)" }
+          }
+          function Stop-Here([string]$message) { Say "FAIL: $message"; Dump-State; exit 1 }
           function Wait-For([scriptblock]$test, [int]$seconds = 90) {
             $deadline = (Get-Date).AddSeconds($seconds)
             while ((Get-Date) -lt $deadline) {
@@ -140,7 +168,8 @@ jobs:
           Say 'planted a per-user install, its entry and its logon task'
 
           # Install this build over it.
-          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $installer = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          Say "installer exit code: $($installer.ExitCode)"
           if (-not (Wait-For { Test-Path (Join-Path $machineDir 'amd-liquid-hud.exe') } 180)) {
             Stop-Here "the install did not put the app in $machineDir"
           }
@@ -165,7 +194,8 @@ jobs:
 
           $uninstaller = Join-Path $machineDir 'uninstall.exe'
           if (-not (Test-Path $uninstaller)) { Stop-Here 'the install registered no uninstaller' }
-          Start-Process -FilePath $uninstaller -ArgumentList '/S', '/DELETEAPPDATA' -Wait
+          $remover = Start-Process -FilePath $uninstaller -ArgumentList '/S', '/DELETEAPPDATA' -PassThru -Wait
+          Say "uninstaller exit code: $($remover.ExitCode)"
           if (-not (Wait-For { -not (Test-Path $machineDir) } 180)) {
             Stop-Here "the uninstall left $machineDir behind"
           }
@@ -294,6 +324,7 @@ jobs:
             src-tauri/target/release/*.exe
             src-tauri/target/release/bundle/nsis/*.exe
             build.log
+            uninstall.log
             release.log
             repair.log
 
@@ -328,6 +359,12 @@ jobs:
             echo
             echo '```'
             if [ -f repair.log ]; then cat repair.log; else echo "(repair step did not run)"; fi
+            echo '```'
+            echo
+            echo "### Uninstall proof log"
+            echo
+            echo '```'
+            if [ -f uninstall.log ]; then tail -n 80 uninstall.log; else echo "(the uninstall step did not run)"; fi
             echo '```'
             echo
             echo "### Build log, last 80 lines"

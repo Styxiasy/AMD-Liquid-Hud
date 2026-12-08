@@ -24,8 +24,9 @@
   ; The task first: it may be running, and it must not be left pointing at a
   ; folder that is about to disappear.
   DetailPrint "Removing the start-with-Windows task of any earlier build..."
-  ExecShell "" "$SYSDIR\schtasks.exe" '/Delete /TN "${HUD_TASK}" /F' SW_HIDE
-  Sleep 700
+  ; Waited on, not fired and forgotten: the install goes on to replace the
+  ; program, and a task deleted a moment too late is a task left behind.
+  ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_TASK}" /F'
 
   ReadRegStr $0 HKCU "${HUD_UNINSTKEY}" "UninstallString"
   ${If} $0 != ""
@@ -49,8 +50,7 @@
 
 !macro NSIS_HOOK_PREUNINSTALL
   DetailPrint "Removing the start-with-Windows task..."
-  ExecShell "" "$SYSDIR\schtasks.exe" '/Delete /TN "${HUD_TASK}" /F' SW_HIDE
-  Sleep 700
+  ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_TASK}" /F'
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
