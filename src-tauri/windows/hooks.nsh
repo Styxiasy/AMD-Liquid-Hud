@@ -15,6 +15,12 @@
 ; junction swapped in between sends the delete somewhere else. 3.1.2 narrowed
 ; that. 3.1.3 removes it: there is no elevated delete of user data left.
 ;
+; The uninstaller's "delete app data" check box is hidden for the same reason,
+; and a line of text says where the data is. That needed one change to Tauri's
+; own installer template, so windows/installer.nsi is a copy of the 2.13.0
+; template with that one block changed. A newer Tauri template has to be
+; compared against it by hand when the CLI is upgraded.
+;
 ; Consequences, stated so nobody is surprised by them:
 ;  - Installing over a per-user 3.1.0 copy leaves that copy where it is. Its
 ;    folder, shortcuts and Apps and Features entry stay until the user removes
@@ -44,7 +50,9 @@
 
   ; The template deletes the app data folders under the user's profile with a
   ; recursive delete when the box is ticked, and it does so as administrator.
-  ; Nothing in this installer deletes user data, so the box is switched off here.
+  ; The box is hidden, but a silent uninstall can still switch it on from the
+  ; command line (/DELETEAPPDATA). Nothing in this installer deletes user data,
+  ; so it is switched off here whatever asked for it.
   ; The template's other work in that same branch is the installer's own registry
   ; keys, so it is repeated here exactly, outside the branch.
   ${If} $DeleteAppDataCheckboxState = 1
@@ -54,7 +62,7 @@
     DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"
     DeleteRegKey /ifempty HKCU "${MANUPRODUCTKEY}"
     DeleteRegKey /ifempty HKCU "${MANUKEY}"
-    DetailPrint "Your settings and logs are in your user folders and were not deleted."
+    DetailPrint "Delete app data was asked for and ignored: your settings and logs are kept."
     StrCpy $DeleteAppDataCheckboxState 0
   ${EndIf}
 !macroend

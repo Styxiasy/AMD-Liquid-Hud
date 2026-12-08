@@ -1,52 +1,69 @@
-//! Removing the folder an earlier per-user build installed into.
+//! A hand-run tool for removing a folder tree without following links.
 //!
-//! Everything up to 3.1.0 installed into %LOCALAPPDATA%\AMD Liquid HUD, which is
-//! a folder any process running as the user can write to. The installer that
-//! upgrades over it runs as administrator, so a recursive delete written in the
-//! installer would follow a directory junction planted inside that folder and
-//! delete through it with administrator rights: not code execution, but files
-//! destroyed with no way back.
+//! Nothing in the installer, the uninstaller or the app calls this. It runs only
+//! when a person starts the program from a command line with the switch:
 //!
-//! So the installer does not delete the folder itself. It runs this program,
-//! from Program Files, with --remove-old-install, and the walk below removes
-//! every reparse point as a link and never descends through one.
+//!     amd-liquid-hud.exe --remove-folder "C:\Users\me\AppData\Local\AMD Liquid HUD"
 //!
-//! Only this one path is ever touched, and it is built from %LOCALAPPDATA% and a
-//! literal, never read from the registry.
+//! It exists for a person who wants the old per-user 3.1.0 folder gone after an
+//! upgrade. Three rules keep it from being the original problem again:
+//!
+//! 1. It refuses to run elevated. The installer deleted user folders with
+//!    administrator rights, over a tree the user can change while it runs, and
+//!    that is what 3.1.3 removed. Here the delete runs with the rights of
+//!    whoever typed the command, so it can destroy nothing they could not
+//!    already destroy.
+//! 2. The folder to remove is the one on the command line. It is never built
+//!    from an environment variable, the registry or anything else inherited.
+//! 3. A junction or directory symlink inside the tree is removed as a link and
+//!    never entered.
 
 use std::path::{Path, PathBuf};
 
-/// Command line switch that removes the folder an earlier per-user build
-/// installed into, and exits without a window.
-pub const FLAG: &str = "--remove-old-install";
+/// Command line switch followed by the folder to remove. Exits without a window.
+pub const FLAG: &str = "--remove-folder";
 
-/// Command line switch that removes the app's own data and log folder, for an
-/// uninstall that was asked to delete the user's data.
-pub const DATA_FLAG: &str = "--remove-data-folder";
-
-const FOLDER_NAME: &str = "AMD Liquid HUD";
-const DATA_FOLDER_NAME: &str = "AMDLiquidHUD";
-/// The bundle id folders the installer framework would otherwise remove with
-/// a recursive delete of its own, one under each of the two data roots.
-const BUNDLE_ID: &str = "com.mohammedsabry.amdliquidhud";
+/// Exit codes.
+pub const REMOVED: i32 = 0;
+pub const FAILED: i32 = 2;
+pub const BAD_ARGUMENTS: i32 = 3;
+pub const REFUSED_ELEVATED: i32 = 4;
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
-/// "%LOCALAPPDATA%\<name>" for one of the two literal names above, and
-/// nothing else: the name is never read from outside this file.
-fn local_folder(name: &str) -> Result<PathBuf, String> {
-    under("LOCALAPPDATA", name)
-}
-
-fn under(variable: &str, name: &str) -> Result<PathBuf, String> {
-    let base = std::env::var_os(variable)
-        .ok_or_else(|| format!("{variable} is not set, so there is no folder to remove"))?;
-    let folder = PathBuf::from(base).join(name);
-    if folder.file_name().and_then(|value| value.to_str()) != Some(name) {
-        return Err(format!("{} is not the expected folder", folder.display()));
+/// True when this process holds an elevated (administrator) token. When the
+/// answer cannot be found out it is true: refusing is the safe mistake.
+pub fn is_elevated() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::{CloseHandle, HANDLE};
+        use windows::Win32::Security::{
+            GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+        };
+        use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        unsafe {
+            let mut token = HANDLE::default();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+                return true;
+            }
+            let mut elevation = TOKEN_ELEVATION::default();
+            let mut returned = 0u32;
+            let result = GetTokenInformation(
+                token,
+                TokenElevation,
+                Some(&mut elevation as *mut TOKEN_ELEVATION as *mut core::ffi::c_void),
+                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                &mut returned,
+            );
+            let _ = CloseHandle(token);
+            result.is_err() || elevation.TokenIsElevated != 0
+        }
     }
-    Ok(folder)
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 /// A reparse point: a junction or a directory symlink. Both look like ordinary
@@ -145,45 +162,68 @@ fn clear_read_only(path: &Path) {
     }
 }
 
-/// Runs the removal the command line asked for and returns the exit code:
-/// 0 when the folder is gone, 2 when it could not be removed (the installer
-/// stops and says so), 3 when the command line names nothing this file removes.
-pub fn run(arguments: &[String]) -> i32 {
-    if arguments.iter().any(|value| value == FLAG) {
-        let result = local_folder(FOLDER_NAME).and_then(|folder| remove_tree(&folder));
-        let line = match &result {
-            Ok(()) => "old per-user folder removed".to_string(),
-            Err(error) => format!("old per-user folder not removed: {error}"),
-        };
-        write_log(&line);
-        return if result.is_ok() { 0 } else { 2 };
+/// The folder named on the command line, or why there is none.
+fn target(arguments: &[String]) -> Result<PathBuf, String> {
+    let position = arguments
+        .iter()
+        .position(|value| value == FLAG)
+        .ok_or_else(|| "no folder was named".to_string())?;
+    let given = arguments
+        .get(position + 1)
+        .filter(|value| !value.starts_with("--"))
+        .ok_or_else(|| format!("{FLAG} needs the folder to remove after it"))?;
+    let path = PathBuf::from(given);
+    if !path.is_absolute() {
+        return Err(format!("{given} is not a full path"));
     }
-    if arguments.iter().any(|value| value == DATA_FLAG) {
-        // Not logged: the log lives in the folders being removed. Every one is
-        // attempted, and the first failure decides the exit code.
-        let targets = [
-            local_folder(DATA_FOLDER_NAME),
-            under("LOCALAPPDATA", BUNDLE_ID),
-            under("APPDATA", BUNDLE_ID),
-        ];
-        let mut code = 0;
-        for target in targets {
-            if target.and_then(|folder| remove_tree(&folder)).is_err() {
-                code = 2;
-            }
+    // A drive or a share root has no name of its own. Removing one is never what
+    // was meant, and the cost of a typo there is the whole disk.
+    if path.file_name().is_none() {
+        return Err(format!("{given} is a root, not a folder inside one"));
+    }
+    Ok(path)
+}
+
+/// Runs the removal for the command line. `elevated` is passed in so that the
+/// refusal can be tested on a runner that is itself elevated.
+pub fn run_as(arguments: &[String], elevated: bool) -> i32 {
+    // Before anything else, including reading the folder.
+    if elevated {
+        write_log("refused: this switch does not run elevated");
+        return REFUSED_ELEVATED;
+    }
+    let path = match target(arguments) {
+        Ok(path) => path,
+        Err(error) => {
+            write_log(&format!("not run: {error}"));
+            return BAD_ARGUMENTS;
         }
-        return code;
+    };
+    match remove_tree(&path) {
+        Ok(()) => {
+            write_log(&format!("removed {}", path.display()));
+            REMOVED
+        }
+        Err(error) => {
+            write_log(&format!("not removed: {error}"));
+            FAILED
+        }
     }
-    3
 }
 
-/// True when the command line is one of the two removal switches.
+/// Runs the removal the command line asked for with this process's own rights.
+pub fn run(arguments: &[String]) -> i32 {
+    run_as(arguments, is_elevated())
+}
+
+/// True when the command line carries the switch.
 pub fn requested(arguments: &[String]) -> bool {
-    arguments.iter().any(|value| value == FLAG || value == DATA_FLAG)
+    arguments.iter().any(|value| value == FLAG)
 }
 
-/// One line in the app's log folder, next to the readings log, so a failure is
-/// readable afterwards rather than only visible as an exit code.
+/// One line in the app's log folder, so a failure is readable afterwards rather
+/// than only visible as an exit code. Best effort: a log that cannot be written
+/// never changes the outcome.
 fn write_log(line: &str) {
     let Some(base) = std::env::var_os("LOCALAPPDATA") else {
         return;
@@ -271,5 +311,36 @@ mod tests {
         let mut path = std::env::temp_dir();
         path.push(format!("hud-oldinstall-missing-{}", std::process::id()));
         remove_tree(&path).expect("nothing to remove is not a failure");
+    }
+
+    #[test]
+    fn it_refuses_to_run_elevated_and_deletes_nothing() {
+        let root = temp_dir("elevated");
+        std::fs::write(root.join("keep.txt"), b"x").unwrap();
+        let arguments = vec![FLAG.to_string(), root.to_string_lossy().to_string()];
+        assert_eq!(run_as(&arguments, true), REFUSED_ELEVATED);
+        assert!(root.join("keep.txt").exists(), "an elevated run must delete nothing");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn it_removes_the_folder_it_was_given_when_not_elevated() {
+        let root = temp_dir("given");
+        std::fs::write(root.join("file.txt"), b"x").unwrap();
+        let arguments = vec![FLAG.to_string(), root.to_string_lossy().to_string()];
+        assert_eq!(run_as(&arguments, false), REMOVED);
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn it_needs_a_full_path_and_refuses_a_root() {
+        let none = vec![FLAG.to_string()];
+        assert_eq!(run_as(&none, false), BAD_ARGUMENTS);
+        let relative = vec![FLAG.to_string(), "relative\\folder".to_string()];
+        assert_eq!(run_as(&relative, false), BAD_ARGUMENTS);
+        let root = vec![FLAG.to_string(), "C:\\".to_string()];
+        assert_eq!(run_as(&root, false), BAD_ARGUMENTS);
+        let another_switch = vec![FLAG.to_string(), "--autostart".to_string()];
+        assert_eq!(run_as(&another_switch, false), BAD_ARGUMENTS);
     }
 }
