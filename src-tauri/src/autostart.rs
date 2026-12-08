@@ -338,9 +338,13 @@ mod platform {
     /// Scheduler's own interface.
     ///
     /// schtasks can only read a definition from a file, so this is the one way
-    /// to hand one over without a file existing at any point. The interface is
-    /// per-thread, so this initialises COM on the calling thread and uninitialises
-    /// it only if it was this call that initialised it.
+    /// to hand one over without a file existing at any point. The definition is
+    /// passed as text and the scheduler parses it itself; the user, password and
+    /// security-descriptor arguments are left empty because the definition names
+    /// the account and the run level.
+    ///
+    /// The interface is per-thread, so COM is initialised on the calling thread
+    /// and uninitialised only if it was this call that initialised it.
     pub fn register_task(definition: &str) -> Result<(), String> {
         use windows::core::BSTR;
         use windows::Win32::System::Com::{
@@ -350,6 +354,7 @@ mod platform {
         use windows::Win32::System::TaskScheduler::{
             ITaskService, TaskScheduler, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
         };
+        use windows::Win32::System::Variant::VARIANT;
 
         unsafe {
             // S_FALSE means this thread was already initialised, and a changed
@@ -361,26 +366,22 @@ mod platform {
                 let service: ITaskService =
                     CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)
                         .map_err(|error| format!("could not reach the Task Scheduler: {error}"))?;
+                let empty = VARIANT::default();
                 service
-                    .Connect(None, None, None, None)
+                    .Connect(&empty, &empty, &empty, &empty)
                     .map_err(|error| format!("could not connect to the Task Scheduler: {error}"))?;
                 let folder = service
                     .GetFolder(&BSTR::from("\\"))
                     .map_err(|error| format!("could not open the task folder: {error}"))?;
-                let task = service
-                    .NewTask(0)
-                    .map_err(|error| format!("could not start a task definition: {error}"))?;
-                task.SetXml(&BSTR::from(definition))
-                    .map_err(|error| format!("the task definition was refused: {error}"))?;
                 folder
                     .RegisterTask(
                         &BSTR::from(TASK_NAME),
-                        &task,
-                        TASK_CREATE_OR_UPDATE,
-                        &BSTR::new(),
-                        &BSTR::new(),
+                        &BSTR::from(definition),
+                        TASK_CREATE_OR_UPDATE.0,
+                        &empty,
+                        &empty,
                         TASK_LOGON_INTERACTIVE_TOKEN,
-                        &BSTR::new(),
+                        &empty,
                     )
                     .map_err(|error| format!("Windows refused to create the task: {error}"))?;
                 Ok(())
