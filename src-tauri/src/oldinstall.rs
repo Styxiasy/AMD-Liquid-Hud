@@ -3,7 +3,9 @@
 //! Nothing in the installer, the uninstaller or the app calls this. It runs only
 //! when a person starts the program from a command line with the switch:
 //!
-//!     amd-liquid-hud.exe --remove-folder "C:\Users\me\AppData\Local\AMD Liquid HUD"
+//! ```text
+//! amd-liquid-hud.exe --remove-folder "C:\Users\me\AppData\Local\AMD Liquid HUD"
+//! ```
 //!
 //! It exists for a person who wants the old per-user 3.1.0 folder gone after an
 //! upgrade. Three rules keep it from being the original problem again:
