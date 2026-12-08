@@ -321,7 +321,51 @@ jobs:
             Stop-Here 'the uninstall deleted through a junction: the sentinel is gone'
           }
           Say 'PASS the junctions were removed as links and the sentinel is untouched'
-          Say 'PASS every check on the install, the upgrade and the uninstall'
+          # A second pass with nothing planted: the path a new user takes. The
+          # machine is clean again after the uninstall above.
+          Say 'second pass: a fresh install with no earlier copy'
+          $fresh = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          Say "fresh installer exit code: $($fresh.ExitCode)"
+          if (-not (Wait-For { Test-Path (Join-Path $machineDir 'amd-liquid-hud.exe') } 180)) {
+            Stop-Here "the fresh install did not put the app in $machineDir"
+          }
+          Say 'PASS fresh install: the app is in Program Files'
+          $machineEntry = @(
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+          ) | Where-Object { Test-Path (Join-Path $_ $appName) }
+          if (-not $machineEntry) { Stop-Here 'the fresh install did not register under HKLM' }
+          if (Test-Path $userKey) { Stop-Here 'the fresh install registered under HKCU' }
+          Say 'PASS fresh install: the entry is under HKLM and not HKCU'
+          if (Test-Path $userDir) { Stop-Here 'the fresh install created the old per-user folder' }
+          $lnks = @(
+            $userLink, $userDesktopLink,
+            (Join-Path $env:ProgramData ('Microsoft\Windows\Start Menu\Programs\' + $appName + '.lnk')),
+            (Join-Path $env:Public ('Desktop\' + $appName + '.lnk'))
+          ) | Where-Object { Test-Path $_ }
+          if (-not $lnks) { Stop-Here 'the fresh install made no shortcut' }
+          $shell = New-Object -ComObject WScript.Shell
+          foreach ($lnk in $lnks) {
+            $resolved = "$($shell.CreateShortcut($lnk).TargetPath)"
+            Say "fresh shortcut $lnk points at [$resolved]"
+            if ($resolved -notlike "$machineDir*") { Stop-Here "a fresh shortcut does not point into Program Files: $lnk -> $resolved" }
+          }
+          Say 'PASS fresh install: every shortcut points into Program Files'
+          $remover = Start-Process -FilePath $uninstaller -ArgumentList '/S', '/DELETEAPPDATA' -PassThru -Wait
+          Say "fresh uninstaller exit code: $($remover.ExitCode)"
+          if (-not (Wait-For { -not (Test-Path $machineDir) } 180)) {
+            Stop-Here "the fresh uninstall left $machineDir behind"
+          }
+          if ((Entry-Count) -ne 0) { Stop-Here 'the fresh uninstall left an uninstall entry' }
+          if (Task-Exists) { Stop-Here 'the fresh uninstall left a logon task' }
+          foreach ($lnk in $lnks) {
+            if (Test-Path $lnk) { Stop-Here "the fresh uninstall left a shortcut: $lnk" }
+          }
+          if ((Test-Path $dataDir) -or (Test-Path $logDir) -or (Test-Path $roamDir)) {
+            Stop-Here 'the fresh uninstall left a data or log folder'
+          }
+          Say 'PASS fresh install and uninstall leave nothing behind'
+          Say 'PASS every check on the fresh install, the upgrade and the uninstall'
           # Every assertion above passed; end on a success code of our own
           # rather than leaving the step to inherit one from a tool.
           exit 0
