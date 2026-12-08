@@ -1,14 +1,16 @@
 # AMD Liquid HUD
 
 A HUD for Windows that shows what your GPU and CPU are doing: a glass panel for
-the desktop, and a slim strip that stays on screen over a running game.
+the desktop, and a slim strip that stays on screen over a running game. Every
+reading draws its own last minute as a line, and the panel's colour follows how
+hard the machine is working.
 
 Built with Tauri 2: a Rust backend, the WebView2 runtime Windows already has, and
 one HTML file for the interface. No Electron, no driver of its own, and nothing
 injected into any game.
 
 <p align="center">
-  <img src="docs/strip.png" width="250" alt="The in-game strip: game FPS, GPU load, GPU temperature, GPU power, hotspot, fan speed, GPU memory, CPU load, CPU temperature and system memory">
+  <img src="docs/strip.png" width="250" alt="The in-game strip: game FPS, GPU load, GPU temperature, GPU power, hotspot, fan speed, GPU memory, CPU load, CPU temperature and system memory, each with a line chart of its last minute beside the number">
 </p>
 
 <p align="center"><sub>The in-game strip, shown with the app's built-in sample readings.</sub></p>
@@ -50,6 +52,10 @@ Two definitions, so the numbers can be compared honestly:
 - **Shows and hides itself.** It appears when a game takes the foreground and
   goes away when the game does. `F9` toggles it at any time, including inside a
   game, and the hotkey is changeable.
+- **A minute of history in every row.** Each reading draws its own last minute
+  as a line next to the number, so a spike shows as it happens. A reading that
+  stops reporting leaves a gap in its line instead of dropping to zero, and a
+  reading that barely moves is not stretched to fill the box.
 - **Only what you asked for.** Each reading has a switch, and there are
   one-click presets for a competitive three-row strip, a balanced seven, or all
   ten.
@@ -69,7 +75,7 @@ game is in front is decided from the focused window's size, position and style.
 ## Settings
 
 <p align="center">
-  <img src="docs/settings.png" width="620" alt="The settings window with the drawer open on the Themes tab: game colour matching, six styles, eighteen accent colours and frame options">
+  <img src="docs/settings.png" width="420" alt="The settings drawer on the Themes tab, showing the chart choice - line chart, bar or off - and the switch that lets the accent colour follow the load">
 </p>
 
 - **Three tabs:** Game, Themes, System.
@@ -78,6 +84,14 @@ game is in front is decided from the focused window's size, position and style.
 - **The look:** six styles (Liquid glass, Terminal, Blueprint, Capsule, Brutal,
   Carbon), eighteen accent colours, frame (none, hairline, glow), background
   (glass, solid, clear), backdrop blur, corner radius, opacity and scale.
+- **Chart in each card:** the last minute as a line, the plain fill bar, or the
+  number on its own. A strip saved with the old graph switch off opens on bars,
+  the way it looked before.
+- **Colour that follows the load:** at rest the accent is the theme's own
+  colour; as GPU load, CPU load and the two temperatures climb it moves toward
+  red, and it settles back as they fall. It never overrides a game's colour, it
+  only moves away from it. Turn it off and the theme's accent is used exactly as
+  it was.
 - **Per-game profiles:** save a look against a game's executable name and it
   switches on while that game is in front. Twenty-two popular games also have a
   strip colour picked for them, which you can turn off.
