@@ -64,6 +64,21 @@
   ${EndIf}
 !macroend
 
+; SetShellVarContext current also switches SHCTX to HKCU, and the installer writes
+; and removes its Apps and Features entry through SHCTX. Left on "current", an
+; install into Program Files wrote its entry under HKCU and an uninstall looked
+; for it under HKLM and left it behind. Every place that switches to the
+; current user switches back to what the install mode needs.
+!macro HUD_RESTORE_CONTEXT
+  !if "${INSTALLMODE}" == "perMachine"
+    SetShellVarContext all
+  !else if "${INSTALLMODE}" == "both"
+    ${If} $MultiUser.InstallMode == "AllUsers"
+      SetShellVarContext all
+    ${EndIf}
+  !endif
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   ; The task first: it may be running, and it must not be left pointing at a
   ; folder that is about to disappear.
@@ -103,11 +118,7 @@
   DeleteRegKey HKCU "${HUD_APPKEY}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
 
-  !if "${INSTALLMODE}" == "both"
-    ${If} $MultiUser.InstallMode == "AllUsers"
-      SetShellVarContext all
-    ${EndIf}
-  !endif
+  !insertmacro HUD_RESTORE_CONTEXT
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
@@ -124,6 +135,7 @@
     ; The log folder, and the two bundle id folders the installer would
     ; otherwise empty with a recursive delete of its own further down.
     !insertmacro HUD_RUN_FOLDER_REMOVAL "--remove-data-folder"
+    !insertmacro HUD_RESTORE_CONTEXT
   ${EndIf}
 !macroend
 
@@ -135,11 +147,7 @@
     DetailPrint "Removing the earlier per-user folder..."
     !insertmacro HUD_RUN_FOLDER_REMOVAL "--remove-old-install"
   ${EndIf}
-  !if "${INSTALLMODE}" == "both"
-    ${If} $MultiUser.InstallMode == "AllUsers"
-      SetShellVarContext all
-    ${EndIf}
-  !endif
+  !insertmacro HUD_RESTORE_CONTEXT
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
