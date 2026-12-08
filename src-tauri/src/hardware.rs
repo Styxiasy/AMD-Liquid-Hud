@@ -293,6 +293,8 @@ mod platform {
             return None;
         }
         let mut buffer = [0u8; 4];
+        // Capacity of our buffer, not the stored value's size.
+        size = 4;
         let (status, _) = query_raw(key, name, Some(buffer.as_mut_ptr()), Some(&mut size));
         if status != ERROR_SUCCESS {
             return None;
@@ -324,8 +326,12 @@ mod platform {
                 let Some(desc) = desc else { continue };
                 let lower = desc.to_lowercase();
                 if lower.contains("amd") || lower.contains("radeon") {
-                    best = Some((desc, memory));
-                    break;
+                    // An APU's "Radeon Graphics" is often listed before the
+                    // graphics card, so keep the adapter with the most memory.
+                    if best.as_ref().map_or(true, |(_, most)| memory > *most) {
+                        best = Some((desc, memory));
+                    }
+                    continue;
                 }
                 if fallback.is_none() {
                     fallback = Some((desc, memory));

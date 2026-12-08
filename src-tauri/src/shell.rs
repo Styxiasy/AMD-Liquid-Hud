@@ -118,6 +118,9 @@ pub fn build_overlay(app: &AppHandle, init_script: String) -> tauri::Result<Webv
 
     #[cfg(target_os = "windows")]
     {
+        // WS_EX_TRANSPARENT alone does not pass the mouse to another program's
+        // window; this also sets WS_EX_LAYERED and lets Tauri remember both.
+        let _ = window.set_ignore_cursor_events(true);
         if let Some(hwnd) = raw::hwnd_of(&window) {
             raw::make_passive(hwnd);
         }
@@ -131,14 +134,18 @@ pub fn build_overlay(app: &AppHandle, init_script: String) -> tauri::Result<Webv
 /// strip belongs to; the foreground watcher decides whether the strip is on
 /// screen, so a window that is not the game never has a strip over it.
 pub fn game_changed(app: &AppHandle, active: bool, exclusive: bool, exe: Option<String>) {
-    GAME_ACTIVE.store(active, Ordering::Relaxed);
+    let was_active = GAME_ACTIVE.swap(active, Ordering::Relaxed);
     EXCLUSIVE.store(exclusive, Ordering::Relaxed);
     sync_fps();
 
     if GAME_SWITCH.load(Ordering::Relaxed) {
         if active {
-            WANTED.store(true, Ordering::Relaxed);
-            minimize_main(app);
+            // Only a game arriving shows the strip. A display-mode change in
+            // the same game must not undo a hide made with the hotkey.
+            if !was_active {
+                WANTED.store(true, Ordering::Relaxed);
+                minimize_main(app);
+            }
         } else {
             WANTED.store(false, Ordering::Relaxed);
             restore_main(app);
@@ -392,12 +399,16 @@ fn strip_position(
     margin: i32,
 ) -> (i32, i32) {
     let (area_x, area_y, area_w, area_h) = area;
-    let x = if side == "left" {
+    let x = if side.ends_with("left") {
         area_x + margin
     } else {
         area_x + area_w - width - margin
     };
-    let y = area_y + margin;
+    let y = if side.starts_with("bottom") {
+        area_y + area_h - height - margin
+    } else {
+        area_y + margin
+    };
 
     let max_x = (area_x + area_w - width - margin).max(area_x);
     let max_y = (area_y + area_h - height - margin).max(area_y);
@@ -568,6 +579,12 @@ mod tests {
     #[test]
     fn the_left_edge_sits_ten_pixels_from_the_left_and_the_top() {
         assert_eq!(strip_position(SCREEN, 260, 420, "left", 10), (10, 10));
+    }
+
+    #[test]
+    fn the_bottom_corners_sit_ten_pixels_above_the_bottom() {
+        assert_eq!(strip_position(SCREEN, 260, 420, "bottom-left", 10), (10, 650));
+        assert_eq!(strip_position(SCREEN, 260, 420, "bottom-right", 10), (1650, 650));
     }
 
     #[test]

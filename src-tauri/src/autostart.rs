@@ -46,8 +46,9 @@ pub fn register() -> Result<(), String> {
             "/RL",
             "HIGHEST",
             "/F",
-        ])
-        .map(|_| ())
+        ])?;
+        platform::relax_task_limits();
+        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -196,7 +197,7 @@ mod platform {
     use std::path::PathBuf;
     use std::process::Command;
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::Foundation::{GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::CreateMutexW;
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -226,6 +227,21 @@ mod platform {
         } else {
             Err(stderr)
         }
+    }
+
+    /// schtasks defaults to "not on battery" and "stop after 3 days", and has
+    /// no switches for either. Best effort: the task works without this.
+    pub fn relax_task_limits() {
+        use std::os::windows::process::CommandExt;
+        let script = format!(
+            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries \
+             -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero); \
+             Set-ScheduledTask -TaskName '{TASK_NAME}' -Settings $s"
+        );
+        let _ = Command::new(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .creation_flags(0x0800_0000) // no console window
+            .status();
     }
 
     pub fn message(text: &str, caption: &str) {
@@ -299,7 +315,9 @@ mod platform {
         let name = wide(&format!("Local\\{}-single-instance", TASK_NAME.replace(' ', "")));
         match unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) } {
             Ok(_handle) => unsafe { GetLastError() != ERROR_ALREADY_EXISTS },
-            Err(_) => true,
+            // An elevated copy owns the mutex and this one may not open it:
+            // that still means a copy is running.
+            Err(error) => error.code() != ERROR_ACCESS_DENIED.to_hresult(),
         }
     }
 }

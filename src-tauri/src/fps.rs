@@ -110,7 +110,9 @@ impl FrameCounter {
 
     /// One present. Returns the frame rate when a window has just closed.
     pub fn push(&mut self, ticks: i64) -> Option<f64> {
-        if !self.started {
+        // After a long silence (loading screen, minimized game) start a new
+        // window, or the gap is averaged in and reads as a fraction of a frame.
+        if !self.started || ticks - self.last_ticks > self.freq * 5 / 2 {
             self.started = true;
             self.start_ticks = ticks;
             self.last_ticks = ticks;
@@ -203,6 +205,13 @@ mod tests {
     }
 
     #[test]
+    fn a_long_pause_is_not_averaged_into_the_rate() {
+        let mut counter = FrameCounter::new(FREQ);
+        counter.push(0);
+        assert_eq!(counter.push(FREQ * 10), None);
+    }
+
+    #[test]
     fn a_real_frame_three_milliseconds_later_is_not_a_duplicate() {
         let mut counter = FrameCounter::new(FREQ);
         counter.push(0);
@@ -283,6 +292,7 @@ mod platform {
     static FREQ: OnceLock<i64> = OnceLock::new();
     static RUNNING: AtomicBool = AtomicBool::new(false);
     static SESSION: AtomicU64 = AtomicU64::new(0);
+    static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 
     fn tracker() -> &'static Mutex<Tracker> {
         TRACKER.get_or_init(|| Mutex::new(Tracker::default()))
@@ -515,7 +525,12 @@ mod platform {
         match start_session(&name) {
             Ok(handle) => {
                 SESSION.store(handle.Value, Ordering::SeqCst);
-                consume(handle, &name);
+                // stop() may have run before there was a handle to stop.
+                if STOP_REQUESTED.load(Ordering::SeqCst) {
+                    stop_session(handle, &name);
+                } else {
+                    consume(handle, &name);
+                }
                 SESSION.store(0, Ordering::SeqCst);
             }
             Err(_code) => {
@@ -530,7 +545,11 @@ mod platform {
         if RUNNING.swap(true, Ordering::SeqCst) {
             return;
         }
-        let _ = tracker();
+        STOP_REQUESTED.store(false, Ordering::SeqCst);
+        if let Ok(mut state) = tracker().lock() {
+            state.windows.clear();
+            state.recent.clear();
+        }
         let _ = freq();
         let spawned = std::thread::Builder::new()
             .name("hud-etw-fps".to_string())
@@ -541,6 +560,7 @@ mod platform {
     }
 
     pub fn stop() {
+        STOP_REQUESTED.store(true, Ordering::SeqCst);
         let value = SESSION.load(Ordering::SeqCst);
         if value != 0 {
             let name = session_name();

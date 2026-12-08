@@ -195,16 +195,27 @@ mod imp {
         }
     }
 
+    fn still_visible(hwnd: isize) -> bool {
+        let handle = windows::Win32::Foundation::HWND(hwnd as *mut core::ffi::c_void);
+        unsafe { IsWindowVisible(handle).as_bool() }
+    }
+
     pub fn watch(app: tauri::AppHandle) {
         thread::spawn(move || {
             let mut was = Activity { active: false, exe: None, hwnd: 0, exclusive: false };
             remember_desktop_mode();
 
             while RUNNING.load(Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(2500));
+                thread::sleep(Duration::from_millis(1000));
 
-                let Some(mut now) = fullscreen_in_front(&app) else {
-                    continue;
+                let mut now = match fullscreen_in_front(&app) {
+                    Some(now) => now,
+                    // The HUD has the focus, but the game it was tracking has
+                    // gone: report that instead of keeping the old answer.
+                    None if was.active && !still_visible(was.hwnd) => {
+                        Activity { active: false, exe: None, hwnd: 0, exclusive: false }
+                    }
+                    None => continue,
                 };
 
                 if now.active {

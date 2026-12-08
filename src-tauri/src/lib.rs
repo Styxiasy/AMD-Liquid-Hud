@@ -108,12 +108,12 @@ const INIT_SCRIPT: &str = r#"
 /* ----------------------------- commands ----------------------------- */
 
 #[tauri::command]
-fn get_hardware_stats() -> Result<hardware::HardwareStats, String> {
+fn get_hardware_stats(window: tauri::WebviewWindow) -> Result<hardware::HardwareStats, String> {
     if !hardware::is_supported() {
         return Err("User-mode hardware readings are available on Windows only".to_string());
     }
     let stats = hardware::snapshot();
-    csvlog::record(&stats);
+    csvlog::record(&stats, window.label() == shell::MAIN);
     Ok(stats)
 }
 
@@ -296,7 +296,7 @@ fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &st
     let origin = monitor.position().to_logical::<f64>(scale);
     let margin = 10.0;
 
-    let x = if side == "left" {
+    let x = if side.ends_with("left") {
         origin.x + margin
     } else {
         origin.x + screen.width - width - margin
@@ -342,10 +342,13 @@ mod hotkey {
                 let vk = TOGGLE_VK.load(Ordering::Relaxed) as i32;
                 let mods = TOGGLE_MODS.load(Ordering::Relaxed);
                 let down = |key: i32| unsafe { GetAsyncKeyState(key) < 0 };
+                // A bare key must still work while sprinting or crouching, so
+                // Ctrl and Shift only matter when the hotkey uses modifiers.
+                let bare = mods == 0;
                 let down_now = down(vk)
-                    && down(VK_CONTROL.0 as i32) == (mods & 1 != 0)
+                    && (bare || down(VK_CONTROL.0 as i32) == (mods & 1 != 0))
                     && down(VK_MENU.0 as i32) == (mods & 2 != 0)
-                    && down(VK_SHIFT.0 as i32) == (mods & 4 != 0);
+                    && (bare || down(VK_SHIFT.0 as i32) == (mods & 4 != 0));
                 if down_now && !was_down {
                     // The hotkey shows and hides the in-game strip. Doing it
                     // here, in Rust, means it works whatever has the focus.
@@ -364,6 +367,7 @@ mod hotkey {
     /// While the window ignores the mouse, Ctrl+Alt+H gives input back. Without
     /// this the user could only recover the window from the taskbar.
     pub fn watch(app: tauri::AppHandle) {
+        use tauri::Emitter;
         thread::spawn(move || loop {
             thread::sleep(Duration::from_millis(120));
             if !CLICK_THROUGH.load(Ordering::Relaxed) {
@@ -379,6 +383,7 @@ mod hotkey {
                     let _ = window.set_ignore_cursor_events(false);
                 }
                 CLICK_THROUGH.store(false, Ordering::Relaxed);
+                let _ = app.emit("click-through-off", true);
             }
         });
     }

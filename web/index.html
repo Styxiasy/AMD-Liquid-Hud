@@ -969,6 +969,34 @@ body[data-layout="overlay"] #overlay {
     transition-duration: .01ms !important;
   }
 }
+
+.tab-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 0;
+  background: var(--panel-strong);
+}
+
+#settings button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* In game: FPS comes first, and text stays readable over bright scenes. */
+body[data-role="overlay"] .metric[data-metric="fps"] { order: -1; }
+body[data-role="overlay"] #overlay { text-shadow: 0 1px 2px #000,0 0 4px rgba(0,0,0,.8); }
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation: none !important;
+  transition-duration: .01ms !important;
+}
 /* ---------------------------------------------------------
    Styles. Each one changes shape, type and how the accent is
    used, not just the colours. The accent colour choice still
@@ -1566,6 +1594,14 @@ body[data-settings="open"] #overlay { min-height: 640px; }
     </div>
 
     <div class="settings-section">
+      <div class="settings-label">Game matching</div>
+      <div class="toggle-row">
+        <span class="toggle-name">Match the strip colours to the game</span>
+        <label class="switch"><input id="autoTheme" type="checkbox" checked><span></span></label>
+      </div>
+    </div>
+
+    <div class="settings-section">
       <div class="settings-label">Style</div>
 
       <div class="choice-grid" id="skinChoices">
@@ -1662,8 +1698,10 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
 
       <div class="choice-grid" id="sideChoices">
-        <button class="choice" data-side="left">Left edge</button>
-        <button class="choice active" data-side="right">Right edge</button>
+        <button class="choice" data-side="left">Top left</button>
+        <button class="choice active" data-side="right">Top right</button>
+        <button class="choice" data-side="bottom-left">Bottom left</button>
+        <button class="choice" data-side="bottom-right">Bottom right</button>
       </div>
 
       <div class="range-row" style="margin-top:8px">
@@ -1672,7 +1710,7 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
 
       <p class="note" style="margin-top:8px">
-        The strip is its own window, pinned to the top of the chosen edge of the game
+        The strip is its own window, pinned to the chosen corner of the game
         window. It only appears while the game has the foreground and hides the moment you
         switch to another window or close the game. The overlay hotkey (F9 by default,
         changeable under System) shows and hides it inside a game. It sits
@@ -1798,6 +1836,7 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
       <p class="note" id="profileNote" style="margin-top:6px">A profile stores the current layout, style, colours and readings for one game. It switches on when that game is in front and off when it closes.</p>
       <div id="profileList"></div>
+        <button class="mini-button" id="resetButton" type="button" style="margin-top:10px">Reset settings</button>
     </div>
 
     <div class="settings-section">
@@ -1888,6 +1927,7 @@ const DEFAULT_SETTINGS = {
   csvLog: false,
   profiles: {},
   pollInterval: 500,
+  autoTheme: true,
   alwaysOnTop: true,
   clickThrough: false,
   reduceMotion: false
@@ -1899,6 +1939,18 @@ const FONTS = ["skin","inter","grotesk","mono","system"];
 // Settings a per-game profile may carry. Everything else stays global.
 const PROFILE_KEYS = ["layout","skin","theme","customAccent","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","overlaySide","miniA","miniB"];
 const EXE_PATTERN = /^[a-z0-9][a-z0-9 ._()\-]{0,62}\.exe$/;
+// Built-in strip colours for popular games, keyed by program name.
+const GAME_THEMES = {
+  "valorant-win64-shipping.exe": "crimson","cs2.exe": "amber",
+  "fortniteclient-win64-shipping.exe": "nebula","r5apex.exe": "bloodmoon",
+  "r5apex_dx12.exe": "bloodmoon","league of legends.exe": "gold",
+  "dota2.exe": "ember","overwatch.exe": "ember","cyberpunk2077.exe": "neon",
+  "eldenring.exe": "gold","gta5.exe": "toxic","gta5_enhanced.exe": "toxic",
+  "rdr2.exe": "bloodmoon","witcher3.exe": "graphite","rocketleague.exe": "ocean",
+  "cod.exe": "graphite","tslgame.exe": "amber","rainbowsix.exe": "glacier",
+  "hogwartslegacy.exe": "gold","bg3.exe": "violet","bg3_dx11.exe": "violet",
+  "destiny2.exe": "glacier"
+};
 const SKINS = ["liquid","terminal","blueprint","capsule","brutal","carbon"];
 
 const THEMES = {
@@ -1937,7 +1989,19 @@ const THEMES = {
     accentRgb: "244,246,251",
     second: "#7e879b",
     secondRgb: "126,135,155"
-  }
+  },
+  synthwave: { name: "Synthwave",accent: "#ff4fd8",accentRgb: "255,79,216",second: "#36e2ff",secondRgb: "54,226,255",panel: "24,10,38" },
+  neon: { name: "Neon Yellow",accent: "#fcee0a",accentRgb: "252,238,10",second: "#00e5ff",secondRgb: "0,229,255",panel: "18,17,8" },
+  aurora: { name: "Aurora",accent: "#3dffb5",accentRgb: "61,255,181",second: "#8a7dff",secondRgb: "138,125,255",panel: "7,22,26" },
+  sakura: { name: "Sakura",accent: "#ff8fb8",accentRgb: "255,143,184",second: "#ffd1dc",secondRgb: "255,209,220",panel: "32,15,24" },
+  ocean: { name: "Deep Ocean",accent: "#2f9bff",accentRgb: "47,155,255",second: "#35e0d0",secondRgb: "53,224,208",panel: "6,17,36" },
+  ember: { name: "Ember",accent: "#ff6a1f",accentRgb: "255,106,31",second: "#ffc247",secondRgb: "255,194,71",panel: "30,13,7" },
+  matrix: { name: "Matrix",accent: "#29ff6a",accentRgb: "41,255,106",second: "#0fbf4f",secondRgb: "15,191,79",panel: "3,16,8" },
+  gold: { name: "Royal Gold",accent: "#f5c542",accentRgb: "245,197,66",second: "#fff0b0",secondRgb: "255,240,176",panel: "24,19,8" },
+  nebula: { name: "Nebula",accent: "#7c6bff",accentRgb: "124,107,255",second: "#ff6bd6",secondRgb: "255,107,214",panel: "15,11,36" },
+  glacier: { name: "Glacier",accent: "#a8e6ff",accentRgb: "168,230,255",second: "#ffffff",secondRgb: "255,255,255",panel: "15,24,34" },
+  bloodmoon: { name: "Blood Moon",accent: "#ff1f3d",accentRgb: "255,31,61",second: "#a3001b",secondRgb: "163,0,27",panel: "26,5,9" },
+  graphite: { name: "Graphite",accent: "#c9d1e0",accentRgb: "201,209,224",second: "#6ea8ff",secondRgb: "110,168,255",panel: "20,22,26" }
 };
 
 const DEMO_BASE = {
@@ -2045,15 +2109,17 @@ async function readHardware() {
     }
 
     readings = normalizeReading(result);
+    if (!backendAvailable) smooth = { ...readings };
     backendAvailable = true;
     backendFailures = 0;
   } catch (error) {
     backendFailures += 1;
     backendAvailable = false;
-    readings = createDemoReading();
+    // All dashes: demo numbers over a game would look like real ones.
+    readings = normalizeReading({});
 
     if (backendFailures === 1) {
-      toast("ADLX provider unavailable. Showing demonstration data.");
+      toast("Hardware readings are unavailable.");
     }
 
     console.warn("Hardware monitoring failed:", error);
@@ -2176,7 +2242,7 @@ function render() {
 
   setText("deviceName", backendAvailable
     ? `${smooth.gpu_name} · ${smooth.cpu_name}`
-    : "Demonstration data · ADLX provider not connected"
+    : (getInvoke() ? "Hardware readings unavailable" : "Demonstration data")
   );
 
   renderSourceBadge();
@@ -2354,7 +2420,7 @@ function renderSourceBadge() {
     text.textContent = String(smooth.source || "ADLX").toUpperCase();
   } else {
     badge.classList.add("demo");
-    text.textContent = "DEMO";
+    text.textContent = getInvoke() ? "NO DATA" : "DEMO";
   }
 }
 
@@ -2443,9 +2509,35 @@ function clamp(value,min,max) {
    Polling
 --------------------------------------------------------- */
 
+let polling = false;
+
 async function poll() {
-  await readHardware();
-  render();
+  // A slow answer must not let requests pile up.
+  if (polling) return;
+  polling = true;
+
+  try {
+    // Nothing to draw for a hidden window. The CSV log still needs the polls.
+    if (getInvoke()) {
+      if (ROLE === "overlay") {
+        if (await invokeOptional("overlay_visible") === false) {
+          // Start fresh next time instead of blending from stale numbers.
+          backendAvailable = false;
+          return;
+        }
+      } else if (document.hidden && !settings.csvLog) {
+        return;
+      }
+    }
+
+    const resumed = !backendAvailable;
+    await readHardware();
+    render();
+    // The first real text can change the strip's height.
+    if (resumed && ROLE === "overlay") requestFit();
+  } finally {
+    polling = false;
+  }
 }
 
 function startPolling() {
@@ -2488,7 +2580,7 @@ function loadSettingsFrom(saved) {
   merged.skin = choice(merged.skin,SKINS,d.skin);
   merged.frame = choice(merged.frame,["none","hairline","glow"],d.frame);
   merged.background = choice(merged.background,["glass","solid","clear"],d.background);
-  merged.overlaySide = choice(merged.overlaySide,["left","right"],d.overlaySide);
+  merged.overlaySide = choice(merged.overlaySide,["left","right","bottom-left","bottom-right"],d.overlaySide);
   merged.opacity = number(merged.opacity,45,100,d.opacity);
   merged.scale = number(merged.scale,70,160,d.scale);
   merged.font = choice(merged.font,FONTS,d.font);
@@ -2532,6 +2624,7 @@ function loadSettingsFrom(saved) {
   merged.overlayOpacity = number(merged.overlayOpacity,25,95,d.overlayOpacity);
   merged.pollInterval = choice(Number(merged.pollInterval),[250,500,1000,2000],d.pollInterval);
   merged.blur = merged.blur !== false;
+  merged.autoTheme = merged.autoTheme !== false;
   merged.autoOverlay = merged.autoOverlay !== false;
   merged.alwaysOnTop = merged.alwaysOnTop !== false;
   merged.reduceMotion = merged.reduceMotion === true;
@@ -2545,6 +2638,7 @@ function loadSettingsFrom(saved) {
 
 // The program name of the game in front, and the profile being shown for it.
 let activeProfile = null;
+let runningExe = "";
 
 function pickLook(source) {
   const look = {};
@@ -2572,7 +2666,11 @@ function saveSettings() {
 function overlayLook() {
   const profile = activeProfile && settings.profiles[activeProfile];
 
-  if (!profile) return settings;
+  if (!profile) {
+    // A saved profile wins; otherwise a known game picks the colours.
+    const match = settings.autoTheme && GAME_THEMES[runningExe];
+    return match ? { ...settings,theme: match,customAccent: "" } : settings;
+  }
 
   return { ...settings,...profile,show: { ...settings.show,...(profile.show || {}) } };
 }
@@ -2613,6 +2711,9 @@ function applySettings() {
   root.setProperty("--accent-rgb",theme.accentRgb);
   root.setProperty("--accent-two",theme.second);
   root.setProperty("--accent-two-rgb",theme.secondRgb);
+  const tint = theme.panel || "13,15,21";
+  root.setProperty("--panel",`rgba(${tint},.82)`);
+  root.setProperty("--panel-strong",`rgba(${tint},.94)`);
   // The overlay strip is meant to be seen through, so it keeps its own
   // opacity instead of borrowing the panel's.
   const opacity = (settings.layout === "overlay" || settings.layout === "mini") ? settings.overlayOpacity : settings.opacity;
@@ -2657,11 +2758,6 @@ function applySettings() {
   document.body.style.fontSize = `${settings.scale}%`;
   document.documentElement.classList.toggle("reduce-motion",settings.reduceMotion);
 
-  if (settings.reduceMotion) {
-    document.documentElement.style.setProperty("scroll-behavior","auto");
-    $("#overlay").style.setProperty("--motion","0s");
-  }
-
   $("#opacityRange").value = settings.opacity;
   $("#opacityOutput").textContent = `${settings.opacity}%`;
   $("#overlayOpacityRange").value = settings.overlayOpacity;
@@ -2670,6 +2766,7 @@ function applySettings() {
   $("#radiusOutput").textContent = `${settings.radius}px`;
   $("#blurToggle").checked = settings.blur;
   $("#autoOverlay").checked = settings.autoOverlay;
+  $("#autoTheme").checked = settings.autoTheme;
   $("#scaleRange").value = settings.scale;
   $("#scaleOutput").textContent = `${settings.scale}%`;
   $("#alwaysOnTop").checked = settings.alwaysOnTop;
@@ -2925,6 +3022,11 @@ $("#sideChoices").addEventListener("click",event => {
   applySettings();
 });
 
+$("#autoTheme").addEventListener("change",event => {
+  settings.autoTheme = event.target.checked;
+  saveSettings();
+});
+
 $("#autoOverlay").addEventListener("change",event => {
   settings.autoOverlay = event.target.checked;
   saveSettings();
@@ -3008,14 +3110,7 @@ $("#reduceMotion").addEventListener("change",event => {
   settings.reduceMotion = event.target.checked;
   saveSettings();
 
-  document.documentElement.style.setProperty(
-    "--transition-speed",
-    settings.reduceMotion ? "0s" : ".25s"
-  );
-
-  $$(".ambient").forEach(ambient => {
-    ambient.style.animationPlayState = settings.reduceMotion ? "paused" : "running";
-  });
+  applySettings();
 });
 
 window.addEventListener("keydown",event => {
@@ -3097,8 +3192,77 @@ function toast(message) {
    Startup
 --------------------------------------------------------- */
 
+buildSettingsUi();
 applySettings();
 startPolling();
+
+function buildSettingsUi() {
+  const make = (tag,className,text) => {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text) element.textContent = text;
+    return element;
+  };
+
+  Object.entries(THEMES).forEach(([key,theme]) => {
+    if ($(`#themeChoices [data-theme="${key}"]`)) return;
+    const swatch = make("button","theme");
+    swatch.type = "button";
+    swatch.dataset.theme = key;
+    swatch.title = theme.name;
+    swatch.setAttribute("aria-label",theme.name);
+    swatch.style.setProperty("--swatch-a",theme.accent);
+    swatch.style.setProperty("--swatch-b",theme.second);
+    $("#themeChoices").appendChild(swatch);
+  });
+
+  // One click sets what the in-game strip shows.
+  const presets = {
+    "Competitive": ["fps","gpuTemp","cpuTemp"],
+    "Balanced": ["fps","gpuLoad","gpuTemp","cpuLoad","cpuTemp","vram","memory"],
+    "Everything": METRIC_KEYS
+  };
+  const quick = make("div","settings-section");
+  const grid = make("div","choice-grid");
+  Object.entries(presets).forEach(([name,keys]) => {
+    const button = make("button","choice",name);
+    button.type = "button";
+    button.addEventListener("click",() => {
+      METRIC_KEYS.forEach(key => { settings.show[key] = keys.includes(key); });
+      saveSettings();
+      applySettings();
+      invokeOptional("set_fps_wanted",{ enabled: settings.show.fps });
+      toast(`${name} preset applied`);
+    });
+    grid.appendChild(button);
+  });
+  quick.append(make("div","settings-label","Quick presets"),grid);
+
+  const tabOf = label => /^(Game overlay|Readings|Ultra|Warning|Per-game)/.test(label) ? "Game"
+    : /^(Layout|System|Sensor|Window)/.test(label) ? "System" : "Themes";
+  const sections = $$("#settings .settings-section");
+  sections.forEach(section => {
+    section.dataset.tab = tabOf(section.querySelector(".settings-label")?.textContent.trim() || "");
+  });
+  quick.dataset.tab = "Game";
+  sections[0].before(quick);
+
+  const bar = make("div","tab-bar");
+  const open = name => {
+    [quick,...sections].forEach(section => { section.hidden = section.dataset.tab !== name; });
+    [...bar.children].forEach(tab => tab.classList.toggle("active",tab.textContent === name));
+    $("#settings").scrollTop = 0;
+  };
+  ["Game","Themes","System"].forEach(name => {
+    const tab = make("button","choice",name);
+    tab.type = "button";
+    tab.addEventListener("click",() => open(name));
+    bar.appendChild(tab);
+  });
+  $("#settings .settings-header").after(bar);
+  sections.filter(section => section.dataset.tab === "System").pop()?.appendChild($("#resetButton"));
+  open("Game");
+}
 
 /* ---------------------------------------------------------
    Game detection
@@ -3120,12 +3284,14 @@ let currentGame = "";
 
 function gameStarted(exe) {
   currentGame = exe;
+  runningExe = exe;
   activeProfile = exe && settings.profiles[exe] ? exe : null;
   pushOverlay();
   renderProfiles();
 }
 
 function gameEnded() {
+  runningExe = "";
   activeProfile = null;
   pushOverlay();
   renderProfiles();
@@ -3144,8 +3310,10 @@ function listenForGames() {
         const incoming = loadSettingsFrom(JSON.parse(event.payload));
         incoming.layout = "overlay";
         incoming.clickThrough = true;
+        const rateChanged = incoming.pollInterval !== settings.pollInterval;
         settings = incoming;
         applySettings();
+        if (rateChanged) startPolling();
       } catch (error) {
         // A malformed push leaves the strip showing what it already had.
       }
@@ -3159,6 +3327,12 @@ function listenForGames() {
     note.hidden = !exclusive;
     requestFit();
   }
+
+  events.listen("click-through-off",() => {
+    settings.clickThrough = false;
+    $("#clickThrough").checked = false;
+    saveSettings();
+  }).catch(() => {});
 
   events.listen("game-activity",event => {
     const payload = event.payload || {};
@@ -3351,6 +3525,38 @@ $("#profileSave").addEventListener("click",() => {
   toast(`Saved the current look for ${exe}`);
 });
 
+let resetArmed = null;
+
+$("#resetButton").addEventListener("click",event => {
+  const button = event.target;
+
+  // Two clicks, so one slip does not wipe the look.
+  if (!resetArmed) {
+    button.textContent = "Click again to reset";
+    resetArmed = setTimeout(() => {
+      resetArmed = null;
+      button.textContent = "Reset settings";
+    },3000);
+    return;
+  }
+
+  clearTimeout(resetArmed);
+  resetArmed = null;
+  button.textContent = "Reset settings";
+
+  settings = loadSettingsFrom({ profiles: settings.profiles,csvLog: settings.csvLog });
+  saveSettings();
+  applySettings();
+  startPolling();
+  refreshHotkeyButton();
+  sendHotkey();
+  invokeOptional("set_game_switch",{ enabled: settings.autoOverlay });
+  invokeOptional("set_fps_wanted",{ enabled: settings.show.fps });
+  invokeOptional("set_always_on_top",{ enabled: settings.alwaysOnTop });
+  invokeOptional("set_click_through",{ enabled: false });
+  toast("Settings reset. Game profiles were kept.");
+});
+
 refreshHotkeyButton();
 renderProfiles();
 
@@ -3365,9 +3571,12 @@ if (getInvoke() && ROLE === "settings") {
   pushOverlay();
 }
 
-invokeOptional("set_always_on_top",{
-  enabled: settings.alwaysOnTop
-});
+// Settings window only: the strip is built topmost and must stay that way.
+if (ROLE === "settings") {
+  invokeOptional("set_always_on_top",{
+    enabled: settings.alwaysOnTop
+  });
+}
 
 if (!getInvoke()) {
   toast("Browser demo mode. Compile with Tauri and connect ADLX for real sensors.");

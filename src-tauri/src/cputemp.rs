@@ -301,8 +301,9 @@ mod platform {
                                 publish(Some(value));
                             }
                             None => {
+                                // One skipped sample (PCI lock busy) is not a
+                                // lost sensor; latest() ages the value out.
                                 failures += 1;
-                                publish(None);
                                 if failures >= 8 {
                                     log("Eight reads in a row gave no usable temperature; reopening the driver.");
                                     break;

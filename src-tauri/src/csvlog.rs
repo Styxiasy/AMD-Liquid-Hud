@@ -11,7 +11,7 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u64 = 200 * 1024 * 1024;
 const HEADER: &str = "timestamp_utc,gpu_load_pct,vram_used_gb,vram_total_gb,cpu_load_pct,cpu_clock_mhz,ram_used_gb,ram_total_gb,gpu_temp_c,gpu_hotspot_c,gpu_power_w,gpu_fan_rpm,gpu_clock_mhz,vram_clock_mhz,cpu_temp_c,game_fps,frame_time_ms";
@@ -21,6 +21,10 @@ struct Log {
     path: PathBuf,
     bytes: u64,
 }
+
+/// When the settings window last asked. Both windows poll, so the strip's
+/// requests are logged only if the settings window has gone quiet.
+static MAIN_SEEN: Mutex<Option<Instant>> = Mutex::new(None);
 
 static LOG: OnceLock<Mutex<Option<Log>>> = OnceLock::new();
 
@@ -106,7 +110,14 @@ pub fn path() -> Option<String> {
 }
 
 /// Appends one row when the log is on. Any failure turns the log off.
-pub fn record(stats: &HardwareStats) {
+pub fn record(stats: &HardwareStats, from_main: bool) {
+    if let Ok(mut seen) = MAIN_SEEN.lock() {
+        if from_main {
+            *seen = Some(Instant::now());
+        } else if seen.map_or(false, |at| at.elapsed() < Duration::from_millis(2500)) {
+            return;
+        }
+    }
     let Ok(mut guard) = slot().lock() else {
         return;
     };

@@ -1,0 +1,8 @@
+{
+  "identifier": "overlay",
+  "description": "The in-game strip only needs to hear settings changes",
+  "windows": ["overlay"],
+  "permissions": [
+    "core:event:allow-listen"
+  ]
+}
