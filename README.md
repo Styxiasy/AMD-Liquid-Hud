@@ -78,6 +78,9 @@ game is in front is decided from the focused window's size, position and style.
   <img src="docs/settings.png" width="420" alt="The settings drawer on the Themes tab, showing the chart choice - line chart, bar or off - and the switch that lets the accent colour follow the load">
 </p>
 
+- **Its own title bar:** the settings window draws minimise, maximise and close
+  itself, drags by the bar, resizes from any edge, and still snaps, restores from
+  the taskbar, and closes with `Alt + F4`.
 - **Three tabs:** Game, Themes, System.
 - **The strip:** four corners, its own opacity, one-click presets for how many
   readings it shows.
@@ -120,8 +123,19 @@ While click-through is on, `Ctrl + Alt + H` gives the mouse back to the window.
 
 Download from the [latest release](https://github.com/Styxiasy/amd-liquid-hud/releases/latest):
 
-- `AMD.Liquid.HUD_<version>_x64-setup.exe`: the installer.
+- `AMD.Liquid.HUD_<version>_x64-setup.exe`: the installer. It installs for every
+  user into `C:\Program Files\AMD Liquid HUD`, so Windows asks for permission
+  once, at install.
 - `amd-liquid-hud.exe`: portable, no installation.
+
+Installing a newer build over an older one replaces it in place and keeps your
+settings. Installing over a build from before 3.1.1, which installed for your
+account only, first removes that build, its entry in Apps and Features and its
+logon task, so you never end up with two of everything.
+
+Uninstalling from Apps and Features removes the program, the shortcuts, the
+logon task and the app's own entry, and asks whether to delete your settings and
+per-game profiles.
 
 The settings gear in the header opens the panel; right-clicking the panel does
 the same.
@@ -145,6 +159,23 @@ No AMD SDK is needed to compile: the ADLX entry points are resolved at run time,
 so the app builds on a machine that has never seen an AMD driver. The GitHub
 Actions workflow in `.github/workflows/` does the same on `windows-latest` for
 every push to `main`, and publishes both files.
+
+## Security
+
+- **Nothing runs from a folder an ordinary program can write.** The logon task
+  runs with the privileges the frame counter needs, so the program it starts
+  must live where only an administrator can put a file. That is why the app
+  installs per machine into Program Files rather than into your own folder.
+- **The graphics library is loaded from the system folder only**, by name with
+  the search restricted to it, so a copy left next to the app is never picked up.
+- **The CPU temperature module is compiled into the app** and handed to the
+  signed PawnIO driver in memory. There is no file on disk for anything to
+  replace.
+- **No network access.** The build contains no HTTP client, no telemetry and no
+  update check, and the fonts are bundled rather than fetched.
+- **No auto-update.** A fix reaches you when you install a newer build, which is
+  the trade for having no updater that could itself be attacked. Watch the
+  releases page for one.
 
 ## How it reads the hardware without a driver
 
@@ -189,8 +220,12 @@ src-tauri/modules/                 the PawnIO module (LGPL 2.1, unmodified)
 ## Status
 
 CI builds the app and runs its unit tests on `windows-latest` on every push, and
-publishes the installer and the portable exe. That proves it compiles and that
-the parts with tests behave; it cannot prove what your machine reports.
+publishes the installer and the portable exe. It also installs the build, plants
+the logon task, uninstalls silently, and checks that the program, the entry, the
+settings and the task are all gone, so a broken uninstaller fails the build
+instead of reaching you. That proves it compiles, that the parts with tests
+behave, and that the installer keeps its promises; it cannot prove what your
+machine reports.
 
 The two parts that depend on the machine are the ADLX readings, which need a
 supported AMD card and driver, and the frame counter, which needs the ETW

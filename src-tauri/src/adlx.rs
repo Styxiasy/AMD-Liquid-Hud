@@ -72,7 +72,9 @@ mod platform {
     use std::time::Duration;
     use windows::core::{PCSTR, PCWSTR};
     use windows::Win32::Foundation::{FreeLibrary, HMODULE};
-    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows::Win32::System::LibraryLoader::{
+        GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+    };
 
     type Code = i32;
     type InitFn = unsafe extern "system" fn(u64, *mut *mut c_void) -> Code;
@@ -231,10 +233,14 @@ mod platform {
     unsafe fn open() -> Option<Session> {
         reset_log();
         let name: Vec<u16> = DLL_NAME.encode_utf16().chain(std::iter::once(0)).collect();
-        let library = match LoadLibraryW(PCWSTR(name.as_ptr())) {
+        // The system folder and nothing else. A bare name would also search this
+        // program's own folder first, so a planted amdadlx64.dll beside the app
+        // would be loaded in its place, and the app can be running elevated.
+        // ADLX is installed into System32 by the graphics driver.
+        let library = match LoadLibraryExW(PCWSTR(name.as_ptr()), None, LOAD_LIBRARY_SEARCH_SYSTEM32) {
             Ok(handle) => handle,
             Err(_) => {
-                log("adlx: amdadlx64.dll is not on this machine (no AMD driver, or no ADLX in it)");
+                log("adlx: amdadlx64.dll is not in the system folder (no AMD driver, or no ADLX in it)");
                 return None;
             }
         };

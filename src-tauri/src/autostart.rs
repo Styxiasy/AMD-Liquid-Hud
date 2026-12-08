@@ -12,6 +12,12 @@
 // run offers it once and, if accepted, re-launches this same executable elevated
 // to do the registration. Everything here is optional: with no task registered
 // the app runs normally and FPS stays at "N/A".
+//
+// Because the task runs elevated, the program it starts must live where an
+// ordinary process cannot write. That is why the app installs per machine, into
+// Program Files: from a per-user install in %LOCALAPPDATA% any program running
+// as the user could replace the exe and be started elevated at the next sign-in.
+// Do not move the install back without taking the elevated task away.
 
 pub const TASK_NAME: &str = "AMD Liquid HUD";
 const AUTOSTART_FLAG: &str = "--autostart";
@@ -30,25 +36,35 @@ pub fn is_registered() -> bool {
 }
 
 /// Creates or refreshes the logon task. Needs to run elevated.
+///
+/// The task is registered from an XML definition rather than from schtasks'
+/// switches: the switches cannot say "do not stop on battery" or "no time
+/// limit", and the code that patched those in afterwards ran a second program,
+/// PowerShell, inside an elevated process for two settings. One definition sets
+/// everything, and there is nothing left to run.
 pub fn register() -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-        let action = format!("\"{}\" {}", exe.display(), AUTOSTART_FLAG);
-        platform::schtasks(&[
+        let user = current_user()?;
+        let definition = task_xml(&user, &exe.to_string_lossy());
+
+        let path = std::env::temp_dir()
+            .join(format!("amd-liquid-hud-task-{}.xml", std::process::id()));
+        std::fs::write(&path, utf16le_bytes(&definition))
+            .map_err(|error| format!("could not write the task definition: {error}"))?;
+
+        let result = platform::schtasks(&[
             "/Create",
             "/TN",
             TASK_NAME,
-            "/TR",
-            &action,
-            "/SC",
-            "ONLOGON",
-            "/RL",
-            "HIGHEST",
+            "/XML",
+            &path.to_string_lossy(),
             "/F",
-        ])?;
-        platform::relax_task_limits();
-        Ok(())
+        ]);
+
+        let _ = std::fs::remove_file(&path);
+        result.map(|_| ())
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -191,6 +207,95 @@ pub fn acquire_single_instance() -> bool {
     }
 }
 
+/// The signed-in account, in the form the task definition wants.
+fn current_user() -> Result<String, String> {
+    let name = std::env::var("USERNAME")
+        .map_err(|_| "Windows did not report the signed-in user".to_string())?;
+    Ok(match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{name}"),
+        _ => name,
+    })
+}
+
+fn escape_xml(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// The task definition handed to schtasks. Pure so its shape can be checked
+/// without a scheduler: the run level, the two battery settings and the missing
+/// time limit are the fields that matter, and they are what the old code needed
+/// a second program for.
+fn task_xml(user: &str, exe: &str) -> String {
+    let user = escape_xml(user);
+    let exe = escape_xml(exe);
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Starts AMD Liquid HUD at sign-in with the privileges the frame counter needs.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>{user}</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{user}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{exe}</Command>
+      <Arguments>{flag}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#,
+        user = user,
+        exe = exe,
+        flag = AUTOSTART_FLAG
+    )
+}
+
+/// schtasks reads a UTF-16 file with a byte order mark, so the definition is
+/// written the way it expects rather than as UTF-8.
+fn utf16le_bytes(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(text.len() * 2 + 2);
+    bytes.extend_from_slice(&[0xFF, 0xFE]);
+    for unit in text.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
+}
+
 #[cfg(target_os = "windows")]
 mod platform {
     use super::TASK_NAME;
@@ -208,11 +313,22 @@ mod platform {
         value.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    /// A program in the system folder, by full path. Never by bare name: Windows
+    /// resolves a bare name through the program's own folder first, and this runs
+    /// inside an elevated process, so a schtasks.exe dropped beside the app would
+    /// be started with administrator rights.
+    fn system_tool(name: &str) -> PathBuf {
+        let root = std::env::var_os("SystemRoot")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        root.join("System32").join(name)
+    }
+
     pub fn schtasks(arguments: &[&str]) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-        let output = Command::new("schtasks.exe")
+        let output = Command::new(system_tool("schtasks.exe"))
             .args(arguments)
             .creation_flags(CREATE_NO_WINDOW)
             .output()
@@ -227,21 +343,6 @@ mod platform {
         } else {
             Err(stderr)
         }
-    }
-
-    /// schtasks defaults to "not on battery" and "stop after 3 days", and has
-    /// no switches for either. Best effort: the task works without this.
-    pub fn relax_task_limits() {
-        use std::os::windows::process::CommandExt;
-        let script = format!(
-            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries \
-             -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero); \
-             Set-ScheduledTask -TaskName '{TASK_NAME}' -Settings $s"
-        );
-        let _ = Command::new(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-            .creation_flags(0x0800_0000) // no console window
-            .status();
     }
 
     pub fn message(text: &str, caption: &str) {
@@ -319,5 +420,40 @@ mod platform {
             // that still means a copy is running.
             Err(error) => error.code() != ERROR_ACCESS_DENIED.to_hresult(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_task_runs_elevated_at_logon_with_no_time_limit() {
+        let xml = task_xml("PC\\mohammed", r"C:\Program Files\AMD Liquid HUD\amd-liquid-hud.exe");
+        assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
+        assert!(xml.contains("<LogonTrigger>"));
+        assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
+        assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
+        assert!(xml.contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"));
+        assert!(xml.contains("--autostart"));
+    }
+
+    #[test]
+    fn a_path_with_an_ampersand_cannot_break_the_definition() {
+        let xml = task_xml("PC\\user", r"C:\Games & Tools\hud.exe");
+        assert!(xml.contains("C:\\Games &amp; Tools\\hud.exe"));
+        assert!(!xml.contains("Games & Tools"));
+    }
+
+    #[test]
+    fn the_definition_is_written_as_utf16_with_a_byte_order_mark() {
+        let bytes = utf16le_bytes("<?xml");
+        assert_eq!(&bytes[0..2], &[0xFF, 0xFE]);
+        assert_eq!(bytes.len(), 2 + "<?xml".len() * 2);
+        let decoded: Vec<u16> = bytes[2..]
+            .chunks(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(String::from_utf16(&decoded).unwrap(), "<?xml");
     }
 }

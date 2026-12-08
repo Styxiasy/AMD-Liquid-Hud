@@ -39,6 +39,9 @@ const INIT_SCRIPT: &str = r#"
       // Only the settings window asks to be sized to its panel. The overlay
       // window is sized by the page's own fit_overlay call.
       if (window.__HUD_ROLE !== 'settings') return false;
+      // A maximised window is the screen: sizing it back to the panel would
+      // shrink it the moment the page touched the DOM.
+      if (document.body && document.body.dataset.maximized === 'true') return true;
       if (!window.__TAURI__ || !window.__TAURI__.core) return false;
       var panel = document.querySelector('#overlay');
       if (!panel) return false;

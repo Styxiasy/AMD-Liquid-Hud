@@ -71,10 +71,12 @@ pub fn sync_fps() {
     }
 }
 
-/// The settings window is a normal program window: a real title bar with
-/// minimize, maximize and close, a taskbar button, its own place in Alt-Tab,
-/// and no always-on-top. It is the app he can go back to; the strip is the part
-/// that has to behave like a HUD.
+/// The settings window is the app he can go back to: a taskbar button, its own
+/// place in Alt-Tab, and no always-on-top. It draws its own title bar, so the
+/// window is created without a caption and the page supplies the three buttons,
+/// the drag area and the resize edges. Windows still owns the behaviour around
+/// the frame: the taskbar entry, Alt-Tab, Aero snap by dragging to a screen
+/// edge, and the minimise and maximise animations.
 pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<WebviewWindow> {
     let window = WebviewWindowBuilder::new(
         app,
@@ -84,7 +86,7 @@ pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<Webview
     .title("AMD Liquid HUD")
     .inner_size(480.0, 359.0)
     .min_inner_size(220.0, 160.0)
-    .decorations(true)
+    .decorations(false)
     .transparent(false)
     .always_on_top(false)
     .resizable(true)

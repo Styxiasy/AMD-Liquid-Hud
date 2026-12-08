@@ -1301,9 +1301,35 @@ body[data-role="settings"] {
   background: #0b0d12;
 }
 
-body[data-role="settings"] #minimizeButton,
-body[data-role="settings"] #closeButton {
-  display: none;
+/* The window has no caption bar of its own now: the panel's header is the title
+   bar, so its three buttons are the window's. The strip is a different window,
+   click-through, with no buttons at all. */
+#maximizeButton .glyph-restore { display: none; }
+#maximizeButton[data-state="restore"] .glyph-max { display: none; }
+#maximizeButton[data-state="restore"] .glyph-restore { display: block; }
+
+/* A window with no caption bar has no resize border either, so the panel draws
+   thin grab strips on its own edges and corners and hands the drag to Windows
+   once one is grabbed. */
+#resizeEdges > div { position: fixed; z-index: 40; }
+body[data-role="overlay"] #resizeEdges { display: none; }
+#resizeEdges .n { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+#resizeEdges .s { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+#resizeEdges .e { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+#resizeEdges .w { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+#resizeEdges .ne { top: 0; right: 0; width: 11px; height: 11px; cursor: nesw-resize; }
+#resizeEdges .nw { top: 0; left: 0; width: 11px; height: 11px; cursor: nwse-resize; }
+#resizeEdges .se { bottom: 0; right: 0; width: 11px; height: 11px; cursor: nwse-resize; }
+#resizeEdges .sw { bottom: 0; left: 0; width: 11px; height: 11px; cursor: nesw-resize; }
+
+/* Maximised, the window is the screen, so the panel fills it instead of
+   floating as a small card in an empty window. */
+body[data-role="settings"][data-maximized="true"] #overlay {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
 }
 
 body[data-role="overlay"] .ambient,
@@ -1384,13 +1410,13 @@ body[data-settings="open"] #overlay { min-height: 640px; }
   <div class="ambient a"></div>
   <div class="ambient b"></div>
 
-  <header>
+  <header data-tauri-drag-region>
     <div class="drag-region" data-tauri-drag-region>
-      <div class="brand-mark"><span>AMD</span></div>
+      <div class="brand-mark" data-tauri-drag-region><span>AMD</span></div>
 
-      <div class="brand-copy">
-        <div class="brand-name">LIQUID HUD</div>
-        <div class="device-name" id="deviceName">Waiting for hardware provider</div>
+      <div class="brand-copy" data-tauri-drag-region>
+        <div class="brand-name" data-tauri-drag-region>LIQUID HUD</div>
+        <div class="device-name" id="deviceName" data-tauri-drag-region>Waiting for hardware provider</div>
       </div>
     </div>
 
@@ -1410,6 +1436,16 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       <button class="icon-button minimize-button" id="minimizeButton" title="Minimize" aria-label="Minimize">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M5 12h14"></path>
+        </svg>
+      </button>
+
+      <button class="icon-button" id="maximizeButton" title="Maximize" aria-label="Maximize" data-state="maximize">
+        <svg class="glyph-max" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+        </svg>
+        <svg class="glyph-restore" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="4" y="9" width="11" height="11" rx="2"></rect>
+          <path d="M8 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"></path>
         </svg>
       </button>
 
@@ -1596,6 +1632,17 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
     </section>
   </main>
+
+  <div id="resizeEdges" aria-hidden="true">
+    <div class="resize-edge n" data-dir="North"></div>
+    <div class="resize-edge s" data-dir="South"></div>
+    <div class="resize-edge e" data-dir="East"></div>
+    <div class="resize-edge w" data-dir="West"></div>
+    <div class="resize-edge ne" data-dir="NorthEast"></div>
+    <div class="resize-edge nw" data-dir="NorthWest"></div>
+    <div class="resize-edge se" data-dir="SouthEast"></div>
+    <div class="resize-edge sw" data-dir="SouthWest"></div>
+  </div>
 
   <aside id="settings">
     <div class="settings-header">
@@ -2887,6 +2934,10 @@ function requestFit() {
   fitTimer = setTimeout(() => {
     fitTimer = null;
 
+    // A maximised window is the screen: asking Windows to fit the panel would
+    // shrink it back the moment a setting changed.
+    if (document.body.dataset.maximized === "true") return;
+
     const panel = document.querySelector("#overlay");
     if (!panel) return;
 
@@ -2954,6 +3005,10 @@ window.addEventListener("mousedown",event => {
 });
 
 $("#closeButton").addEventListener("click",async () => {
+  const win = hudWindow();
+  if (win) {
+    try { await win.close(); return; } catch { /* fall through to the older path */ }
+  }
   const result = await invokeOptional("close_overlay");
 
   if (result === null && !getInvoke()) {
@@ -2961,9 +3016,66 @@ $("#closeButton").addEventListener("click",async () => {
   }
 });
 
+/* The settings window draws its own title bar, so these three buttons are the
+   window's: minimise, maximise or restore, and close. The strip is a separate
+   window with no buttons; when there is no window to talk to, as in a plain
+   browser preview, the buttons do nothing rather than throw. */
+function hudWindow() {
+  const api = window.__TAURI__?.window;
+  if (!api || typeof api.getCurrentWindow !== "function") return null;
+  try { return api.getCurrentWindow(); } catch { return null; }
+}
+
+function paintMaximizeState(maximized) {
+  document.body.dataset.maximized = maximized ? "true" : "false";
+  const button = $("#maximizeButton");
+  if (!button) return;
+  button.dataset.state = maximized ? "restore" : "maximize";
+  const label = maximized ? "Restore" : "Maximize";
+  button.title = label;
+  button.setAttribute("aria-label",label);
+}
+
+async function syncMaximizeState() {
+  const win = hudWindow();
+  if (!win) return;
+  try { paintMaximizeState(await win.isMaximized()); } catch { /* leave what is drawn */ }
+}
+
 $("#minimizeButton").addEventListener("click",async () => {
+  const win = hudWindow();
+  if (win) {
+    try { await win.minimize(); } catch { /* nothing to do about a refused call */ }
+    return;
+  }
   await invokeOptional("minimize_overlay");
 });
+
+$("#maximizeButton").addEventListener("click",async () => {
+  const win = hudWindow();
+  if (!win) return;
+  try { await win.toggleMaximize(); } catch { /* nothing to do about a refused call */ }
+  await syncMaximizeState();
+  requestFit();
+});
+
+$("#resizeEdges").addEventListener("mousedown",async event => {
+  const edge = event.target.closest("[data-dir]");
+  if (!edge) return;
+  event.preventDefault();
+  const win = hudWindow();
+  if (!win) return;
+  try { await win.startResizeDragging(edge.dataset.dir); } catch { /* not resizable */ }
+});
+
+(async () => {
+  const win = hudWindow();
+  if (!win) return;
+  try {
+    await syncMaximizeState();
+    await win.onResized(() => { syncMaximizeState(); });
+  } catch { /* a browser preview has no window to ask */ }
+})();
 
 $("#layoutChoices").addEventListener("click",event => {
   const button = event.target.closest("[data-layout]");
