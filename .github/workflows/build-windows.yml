@@ -229,10 +229,23 @@ jobs:
             Stop-Here 'the install deleted through the junction: the sentinel is gone'
           }
           Say 'PASS the junction was removed as a link and the sentinel is untouched'
-          if (Test-Path $userKey) { Stop-Here 'the old per-user uninstall entry is still there' }
+          # The new install writes an entry of its own under the same name, and
+          # the same shortcut names, so presence alone proves nothing: what
+          # proves the old one is gone is that nothing still points into the old
+          # folder, and that the planted text shortcuts were replaced.
+          if (Test-Path $userKey) {
+            $keyProps = Get-ItemProperty -Path $userKey -ErrorAction SilentlyContinue
+            Say "entry at the old key now: uninstall=[$($keyProps.UninstallString)]"
+            if ("$($keyProps.UninstallString)" -like "*$userDir*") {
+              Stop-Here 'the old per-user uninstall entry is still there'
+            }
+          }
           Say 'PASS the old per-user entry is gone'
-          if (Test-Path $userLink) { Stop-Here "the old Start Menu shortcut is still there: $userLink" }
-          if (Test-Path $userDesktopLink) { Stop-Here "the old desktop shortcut is still there: $userDesktopLink" }
+          foreach ($lnk in @($userLink, $userDesktopLink)) {
+            if ((Test-Path $lnk) -and ((Get-Content -Raw -Path $lnk -ErrorAction SilentlyContinue) -eq "shortcut`r`n")) {
+              Stop-Here "the planted old shortcut is still there: $lnk"
+            }
+          }
           Say 'PASS the old shortcuts are gone'
           if (Test-Path $userAppKey) { Stop-Here "the old app registry key is still there: $userAppKey" }
           if (Get-ItemProperty -Path $userRun -Name $appName -ErrorAction SilentlyContinue) {

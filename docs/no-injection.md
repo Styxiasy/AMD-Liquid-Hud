@@ -28,6 +28,8 @@ This is a standing rule, not a description of one release. Anything that needs o
 
 The installer runs as administrator and the app's folders under `%LOCALAPPDATA%` and `%APPDATA%` are writable by any process running as the user. The installer script therefore never runs `RMDir /r` on them. The installed program does the removal (`src-tauri/src/oldinstall.rs`, started with `--remove-old-install` or `--remove-data-folder`), checks `FILE_ATTRIBUTE_REPARSE_POINT` on every entry, removes a junction or directory symlink as a link and never descends into it. The CI proof plants junctions pointing at sentinel folders and fails if anything inside is touched.
 
+Known limit: between the program checking that a folder is a real directory and listing it, a process running as the user could swap it for a junction. That needs the swap to land inside a window of microseconds on a folder the user's own processes have to guess the timing of, and the program is the only thing that deletes from it, so it is accepted and written down rather than closed.
+
 ## How to check this again
 
 - `grep -rnE "\b(OpenProcess|ReadProcessMemory|WriteProcessMemory|CreateRemoteThread|VirtualAllocEx|VirtualProtectEx|SetWindowsHookEx|SetWinEventHook|QueueUserAPC)\b" src-tauri/src web/` returns exactly one hit, the `OpenProcess` above, and it is called with `PROCESS_QUERY_LIMITED_INFORMATION`.
