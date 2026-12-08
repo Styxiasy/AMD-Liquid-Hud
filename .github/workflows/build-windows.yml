@@ -405,6 +405,8 @@ jobs:
       # photographs the screen and puts the picture on the proof-screens branch,
       # so a person can look at it before the release is tagged. It never fails
       # the build: a missing picture is reported in the log and nothing else.
+      # The runner is at 100% scaling, so the picture says nothing about 125% or
+      # 150%, and it is English only; docs/no-injection.md records that limit.
       - name: Photograph the uninstaller page
         id: screens
         if: success()

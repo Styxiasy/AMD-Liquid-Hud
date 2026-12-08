@@ -34,6 +34,8 @@ What the installer and uninstaller delete, and nothing else: the program folder 
 
 The uninstaller's "delete app data" box is hidden, because ticking it would delete nothing. That needed a change to Tauri's installer template. `src-tauri/windows/installer.nsi` is a copy of `crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi` at tag `tauri-cli-v2.13.0` in `tauri-apps/tauri`, and differs in one block: under "Uninstaller Pages", after `!include "pages\uninstall-confirm.nsh"`, a new `Function un.ConfirmShowKept` (calls the stock `un.ConfirmShow`, hides its check box, adds the text line) and the line `!define MUI_PAGE_CUSTOMFUNCTION_SHOW` now naming it. To upgrade the CLI, diff the new tag's template against this file, expect only that block, and re-apply it. The CI proof plants junctions and sentinel folders and fails if the install or the uninstall removes, replaces or follows any of them.
 
+The photographed page is from the Windows Server CI runner at 100% scaling: four lines, breaking at word boundaries, nothing clipped, the paragraph sitting in the slot the box used. It has not been seen at 125% or 150% scaling, or in a language other than English. The text is a static control with a fixed 80-unit height, so a longer translation could clip.
+
 If cleanup of the old per-user copy is wanted again, it belongs in a process that is not elevated, on a path the user picks, and it should report what it would remove before removing anything.
 
 ## How to check this again
