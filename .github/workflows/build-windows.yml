@@ -236,14 +236,21 @@ jobs:
           if (Test-Path $userKey) {
             $keyProps = Get-ItemProperty -Path $userKey -ErrorAction SilentlyContinue
             Say "entry at the old key now: uninstall=[$($keyProps.UninstallString)]"
-            if ("$($keyProps.UninstallString)" -like "*$userDir*") {
+            if ("$($keyProps.UninstallString)" -like "*$userDir*" -or "$($keyProps.InstallLocation)" -like "*$userDir*") {
               Stop-Here 'the old per-user uninstall entry is still there'
             }
           }
           Say 'PASS the old per-user entry is gone'
+          $shell = New-Object -ComObject WScript.Shell
           foreach ($lnk in @($userLink, $userDesktopLink)) {
-            if ((Test-Path $lnk) -and ((Get-Content -Raw -Path $lnk -ErrorAction SilentlyContinue) -eq "shortcut`r`n")) {
+            if (-not (Test-Path $lnk)) { continue }
+            if ((Get-Content -Raw -Path $lnk -ErrorAction SilentlyContinue) -eq "shortcut`r`n") {
               Stop-Here "the planted old shortcut is still there: $lnk"
+            }
+            $resolved = "$($shell.CreateShortcut($lnk).TargetPath)"
+            Say "shortcut $lnk points at [$resolved]"
+            if ($resolved -like "$userDir*") {
+              Stop-Here "a shortcut still points into the old folder: $lnk -> $resolved"
             }
           }
           Say 'PASS the old shortcuts are gone'
