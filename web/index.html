@@ -387,6 +387,14 @@ header {
 
 .metric {
   position: relative;
+  /* 3.1.6: a tile is a grid with fixed regions - label, value, sub-value, a
+     decoration band and the meter. The sparkline and the meter are grid items
+     inside those tracks, not absolute layers, so no theme can draw one over
+     the text: the browser reserves the space and the band takes whatever
+     height the tile has left. */
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0,1fr) auto;
+  grid-template-areas: "top" "value" "detail" "deco" "meter";
   min-width: 0;
   height: 86px;
   overflow: hidden;
@@ -487,11 +495,10 @@ header {
 }
 
 .progress {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  left: 10px;
+  grid-area: meter;
+  position: static;
   height: 3px;
+  margin-top: 6px;
   overflow: hidden;
   border-radius: 999px;
   background: rgba(255,255,255,.075);
@@ -553,6 +560,11 @@ body[data-layout="bar"] .details {
 
 body[data-layout="bar"] .metric {
   height: 69px;
+}
+
+/* A line needs a band under the number, and 69 px has none to give. */
+body[data-chart="line"][data-layout="bar"] .metric {
+  height: 88px;
 }
 
 body[data-layout="bar"] .metric-detail {
@@ -1103,7 +1115,7 @@ body[data-skin="capsule"] .metric-status { display: none; }
 body[data-skin="capsule"] .metric-value { text-align: center; }
 body[data-skin="capsule"] .metric-detail { text-align: center; }
 body[data-skin="capsule"] .metric::before { display: none; }
-body[data-skin="capsule"] .progress { left: 24px; right: 24px; height: 4px; }
+body[data-skin="capsule"] .progress { margin-left: 24px; margin-right: 24px; height: 4px; }
 body[data-skin="capsule"] .progress > span { background: var(--accent); box-shadow: none; }
 
 /* Brutal: thick black outlines, hard offset shadows, loud type */
@@ -1187,11 +1199,12 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
 .metric-hidden { display: none !important; }
 
 .spark {
-  position: absolute;
-  top: 28px;
-  right: 9px;
-  width: 42%;
-  height: 22px;
+  grid-area: deco;
+  position: static;
+  width: auto;
+  height: 100%;
+  min-height: 0;
+  margin-top: 4px;
   overflow: visible;
   pointer-events: none;
   opacity: .9;
@@ -1210,26 +1223,27 @@ body[data-sparks="off"] .spark,
 body[data-layout="minimal"] .spark,
 body[data-layout="vertical"] .spark,
 body[data-layout="mini"] .spark { display: none; }
-body[data-layout="bar"] .spark { top: 22px; }
+/* The band is a grid track now; the bar layout no longer needs its own offset. */
 
 /* A line chart takes the place of the static bar, so the two are never drawn
    together. The corner panel gives it the full width under the number; the
    strip keeps it beside the number so its rows stay 52 px tall. */
-body[data-chart="line"][data-layout="corner"] .metric { height: 110px; padding-bottom: 34px; }
-body[data-chart="line"][data-layout="corner"] .spark {
-  top: auto;
-  bottom: 7px;
-  left: 10px;
-  right: 10px;
-  width: auto;
-  height: 26px;
+/* The corner panel is tall enough to give the line its own row under the
+   number; the row is what reserves the space, so there is no padding to add. */
+body[data-chart="line"][data-layout="corner"] .metric { height: 110px; }
+/* The strip is 36 px tall, so it has no row to spare: the line takes its own
+   column beside the number, and the number truncates rather than running
+   under the line. */
+body[data-layout="overlay"] .metric {
+  grid-template-columns: minmax(0,1fr) 42%;
+  grid-template-rows: auto minmax(0,1fr) auto;
 }
-body[data-chart="line"][data-layout="overlay"] .spark {
-  top: 14px;
-  right: 6px;
-  width: 44%;
-  height: 15px;
-}
+body[data-layout="overlay"] .metric-top { grid-column: 1; grid-row: 1; }
+body[data-layout="overlay"] .metric-value { grid-column: 1; grid-row: 2; }
+body[data-layout="overlay"] .spark { grid-column: 2; grid-row: 1 / 3; }
+body[data-layout="overlay"] .progress { grid-column: 1 / -1; grid-row: 3; }
+body[data-layout="overlay"] .spark { height: 14px; align-self: center; margin-top: 0; }
+body[data-layout="overlay"] .metric-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body[data-chart="line"][data-layout="corner"] .progress,
 body[data-chart="line"][data-layout="bar"] .progress,
 body[data-chart="line"][data-layout="overlay"] .progress { display: none; }
