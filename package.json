@@ -1,7 +1,7 @@
 {
   "name": "amd-liquid-hud",
   "private": true,
-  "version": "3.1.9",
+  "version": "3.1.10",
   "scripts": {
     "tauri": "tauri",
     "test": "node --test web/tests/hud_logic.test.js"

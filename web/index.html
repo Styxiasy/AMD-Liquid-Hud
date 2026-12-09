@@ -398,22 +398,9 @@ header {
 }
 
 .hud-grid {
-  display: flex;
-  flex-wrap: wrap;
-  --grid-gap: 7px;
-  --cols: 6;
-  gap: var(--grid-gap);
-}
-
-/* The row the tiles end on is filled rather than left short. A tile's minimum
-   width is one column of the current layout, so the number of tiles per row is
-   the same as the old grid, and whatever space is left on the last row is
-   shared out between the tiles on it instead of standing empty beside a lone
-   tile. The 0.02px keeps sub-pixel rounding from pushing a full row onto the
-   next line. */
-.hud-grid > .metric {
-  flex: 1 1 0;
-  min-width: calc((100% - (var(--cols) - 1) * var(--grid-gap)) / var(--cols) - 0.02px);
+  display: grid;
+  grid-template-columns: repeat(6,minmax(105px,1fr));
+  gap: 7px;
 }
 
 .metric {
@@ -618,7 +605,7 @@ body[data-layout="corner"] #overlay {
 }
 
 body[data-layout="corner"] .hud-grid {
-  --cols: 3;
+  grid-template-columns: repeat(3,1fr);
 }
 
 body[data-layout="corner"] .details {
@@ -651,7 +638,7 @@ body[data-layout="vertical"] .minimize-button {
 }
 
 body[data-layout="vertical"] .hud-grid {
-  --cols: 1;
+  grid-template-columns: 1fr;
 }
 
 /* The sub-value used to be pinned to the tile's bottom-right corner, which put
@@ -697,8 +684,8 @@ body[data-layout="minimal"] #hud {
 }
 
 body[data-layout="minimal"] .hud-grid {
-  --cols: 6;
-  --grid-gap: 4px;
+  grid-template-columns: repeat(6,1fr);
+  gap: 4px;
 }
 
 body[data-layout="minimal"] .metric {
@@ -721,7 +708,7 @@ body[data-layout="minimal"] .metric-value {
 @media (max-width: 560px) {
   body[data-layout="minimal"] .hud-grid,
   body[data-layout="mini"] .hud-grid {
-    --cols: 3;
+    grid-template-columns: repeat(3,1fr);
   }
 }
 
@@ -752,8 +739,8 @@ body[data-layout="overlay"] #hud {
 }
 
 body[data-layout="overlay"] .hud-grid {
-  --cols: 1;
-  --grid-gap: 3px;
+  grid-template-columns: 1fr;
+  gap: 3px;
 }
 
 body[data-layout="overlay"] .metric {
@@ -998,7 +985,7 @@ body[data-layout="overlay"] #overlay {
 
 @media (max-width: 740px) {
   .hud-grid {
-    --cols: 3;
+    grid-template-columns: repeat(3,1fr);
   }
 
   .details {
@@ -1008,7 +995,7 @@ body[data-layout="overlay"] #overlay {
 
 @media (max-width: 470px) {
   .hud-grid {
-    --cols: 2;
+    grid-template-columns: repeat(2,1fr);
   }
 
   .details {
@@ -1340,10 +1327,7 @@ body[data-layout="mini"] header,
 body[data-layout="mini"] .details,
 body[data-layout="mini"] .metric:not([data-mini]) { display: none; }
 body[data-layout="mini"] #hud { padding: 6px; }
-/* Mini shows two tiles in two columns, so it keeps the grid: its tiles are a
-   fixed size by design and there is no short row to fill. */
 body[data-layout="mini"] .hud-grid {
-  display: grid;
   grid-template-columns: repeat(2,auto);
   gap: 5px;
 }
@@ -1489,7 +1473,7 @@ body[data-settings="open"] #overlay { min-height: 640px; }
 .theme:hover { transform: scale(1.12); }
 
 /* FPS is what a player looks for first: a full-width tile on the dashboard. */
-body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; flex: 0 0 100%; min-width: 100%; }
+body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 1 / -1; }
 </style>
 </head>
 
