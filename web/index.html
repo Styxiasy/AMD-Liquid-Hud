@@ -1259,6 +1259,10 @@ body[data-chart="line"][data-layout="corner"] .metric { height: 110px; }
    in the bar and in the strip, where the pill's middle is its full width. */
 body[data-skin="capsule"][data-layout="corner"] .spark { display: none; }
 body[data-skin="capsule"][data-layout="corner"] .metric { height: 86px; padding: 18px 12px 14px; }
+/* The FPS tile is a wide lozenge, not a circle: its chord at the band's depth is
+   about 330px of its 357, so the line fits there and only there. */
+body[data-skin="capsule"][data-layout="corner"] .metric[data-metric="fps"] { height: 100px; }
+body[data-skin="capsule"][data-layout="corner"] .metric[data-metric="fps"] .spark { display: block; }
 /* The strip is 36 px tall, so it has no row to spare: the line takes its own
    column beside the number, and the number truncates rather than running
    under the line. */
@@ -1566,7 +1570,6 @@ body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 
         <div class="metric-value">
           <span id="gpuPower">--</span><span class="metric-unit">W</span>
         </div>
-        <div class="metric-detail" id="gpuFan">Fan -- RPM</div>
         <div class="progress"><span id="gpuPowerBar"></span></div>
         <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points=""></polyline></svg>
       </article>
@@ -2436,7 +2439,6 @@ function render() {
   setAlert("gpuTemp",gpuTemp,settings.tempWarn,settings.tempDanger);
 
   setValue("gpuPower",gpuPower,0);
-  setText("gpuFan", `Fan ${format(smooth.gpu_fan_rpm,0)} RPM`);
   setBar("gpuPowerBar",percentOf(gpuPower,400));
   setHealth("gpuPowerStatus",gpuPower,settings.powerWarn,settings.powerDanger);
   setAlert("gpuPower",gpuPower,settings.powerWarn,settings.powerDanger);
