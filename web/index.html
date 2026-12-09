@@ -1402,6 +1402,37 @@ body[data-settings="open"] #overlay { min-height: 640px; }
   border-radius: 8px;
   cursor: pointer;
 }
+
+/* ---- Motion and polish. The in-game strip and reduce-motion switch it off. ---- */
+#settings {
+  visibility: hidden; /* a closed drawer must not take keyboard focus */
+  transition: transform .34s cubic-bezier(.2,.8,.2,1),visibility 0s linear .34s;
+}
+#settings.open {
+  visibility: visible;
+  transition: transform .34s cubic-bezier(.2,.8,.2,1),visibility 0s;
+}
+.settings-section:not([hidden]) { animation: section-in .28s ease backwards; }
+@keyframes section-in { from { opacity: 0; transform: translateX(12px); } }
+
+.metric { animation: tile-in .45s cubic-bezier(.2,.8,.2,1) backwards; }
+.metric:nth-child(2) { animation-delay: .04s; }
+.metric:nth-child(3) { animation-delay: .08s; }
+.metric:nth-child(4) { animation-delay: .12s; }
+.metric:nth-child(5) { animation-delay: .16s; }
+.metric:nth-child(n+6) { animation-delay: .2s; }
+@keyframes tile-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+.metric { transition: background .3s ease,border-color .3s ease,box-shadow .3s ease,transform .18s ease; }
+.metric-status { transition: background-color .3s ease,box-shadow .3s ease; }
+.metric.crit .metric-status { animation: alarm 1s ease-in-out infinite alternate; }
+@keyframes alarm { to { transform: scale(1.7); opacity: .55; } }
+
+.choice:active,.theme:active { transform: scale(.95); }
+.theme:hover { transform: scale(1.12); }
+
+/* FPS is what a player looks for first: a full-width tile on the dashboard. */
+body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 1 / -1; }
 </style>
 </head>
 
@@ -1869,9 +1900,10 @@ body[data-settings="open"] #overlay { min-height: 640px; }
       </div>
 
       <div class="field-row">
-        <span>Custom accent colour</span>
+        <span>Custom colours</span>
         <span>
-          <input id="accentPicker" type="color" value="#ff3347">
+          <input id="accentPicker" type="color" value="#ff3347" title="Main colour" aria-label="Main colour">
+          <input id="secondPicker" type="color" value="#ff7a66" title="Second colour" aria-label="Second colour">
           <button class="mini-button" id="accentReset" type="button">Reset</button>
         </span>
       </div>
@@ -2015,6 +2047,7 @@ const DEFAULT_SETTINGS = {
   show: { gpuLoad: true,gpuTemp: true,gpuPower: true,hotspot: true,fan: true,vram: true,cpuLoad: true,cpuTemp: true,memory: true,fps: true },
   font: "skin",
   customAccent: "",
+  customSecond: "",
   sparkles: true,
   chart: "line",
   reactive: true,
@@ -2038,7 +2071,7 @@ const LAYOUTS = ["bar","corner","vertical","minimal","overlay","mini"];
 const METRIC_KEYS = ["gpuLoad","gpuTemp","gpuPower","hotspot","fan","vram","cpuLoad","cpuTemp","memory","fps"];
 const FONTS = ["skin","inter","grotesk","mono","system"];
 // Settings a per-game profile may carry. Everything else stays global.
-const PROFILE_KEYS = ["layout","skin","theme","customAccent","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","chart","overlaySide","miniA","miniB"];
+const PROFILE_KEYS = ["layout","skin","theme","customAccent","customSecond","frame","background","blur","radius","opacity","overlayOpacity","scale","font","show","sparkles","chart","overlaySide","miniA","miniB"];
 const EXE_PATTERN = /^[a-z0-9][a-z0-9 ._()\-]{0,62}\.exe$/;
 // Built-in strip colours for popular games, keyed by program name.
 const GAME_THEMES = {
@@ -2404,7 +2437,7 @@ function render() {
   if (fps === null) {
     setText("gameFps","N/A");
     setText("fpsUnit","");
-    setText("frameTime","No game FPS provider");
+    setText("frameTime",getInvoke() ? "Waiting for a game" : "No FPS in preview");
     setBar("fpsBar",0);
     setHealth("fpsStatus",null,0,0);
   } else {
@@ -2664,6 +2697,7 @@ function loadSettingsFrom(saved) {
   merged.miniA = choice(merged.miniA,METRIC_KEYS,d.miniA);
   merged.miniB = choice(merged.miniB,METRIC_KEYS,d.miniB);
   merged.customAccent = /^#[0-9a-fA-F]{6}$/.test(merged.customAccent) ? merged.customAccent : "";
+  merged.customSecond = /^#[0-9a-fA-F]{6}$/.test(merged.customSecond) ? merged.customSecond : "";
   // The single on/off graph switch became a three-way choice: a saved "off"
   // keeps its meaning, and anything else starts on the line chart.
   merged.chart = choice(merged.chart,["line","bar","off"],
@@ -2689,6 +2723,8 @@ function loadSettingsFrom(saved) {
       // on/off switch, and a profile that says "no graph" while the chart says
       // line would draw neither the bar nor the line. Give every profile a
       // chart that agrees with it.
+      // An older profile with one custom colour must not borrow today's second one.
+      if (kept.customAccent !== undefined && kept.customSecond === undefined) kept.customSecond = "";
       if (kept.chart === undefined && kept.sparkles === false) kept.chart = "bar";
       if (kept.chart !== undefined) {
         kept.chart = ["line","bar","off"].includes(kept.chart) ? kept.chart : "line";
@@ -2805,6 +2841,10 @@ function applyHeatAccent() {
   const second = HudLogic.accentFor(baseSecond,amount * 0.6);
   const root = document.documentElement.style;
 
+  // Rewriting the same colour still makes the page restyle on every poll.
+  if (root.getPropertyValue("--accent") === accent
+      && root.getPropertyValue("--accent-two") === second) return;
+
   root.setProperty("--accent",accent);
   root.setProperty("--accent-rgb",HudLogic.rgbString(accent));
   root.setProperty("--accent-two",second);
@@ -2840,21 +2880,29 @@ function applySettings() {
   root.setProperty("--scale",String(settings.scale / 100));
   root.setProperty("--ui-zoom",String(settings.scale / 100));
 
-  if (settings.customAccent) {
-    const rgb = hexToRgb(settings.customAccent);
-    const lighter = rgb.map(channel => Math.round(channel + (255 - channel) * .28));
-    root.setProperty("--accent",settings.customAccent);
-    root.setProperty("--accent-rgb",rgb.join(","));
-    root.setProperty("--accent-two",`rgb(${lighter.join(",")})`);
-    root.setProperty("--accent-two-rgb",lighter.join(","));
-  }
-
-  // The accent the theme, the custom colour or a game profile asked for, kept
+  // The accent the theme, the custom colours or a game profile asked for, kept
   // so the heat scale always moves from it and never from the last hot frame.
-  baseAccent = settings.customAccent || theme.accent;
-  baseSecond = settings.customAccent
-    ? HudLogic.rgbToHex(hexToRgb(settings.customAccent).map(channel => Math.round(channel + (255 - channel) * .28)))
-    : theme.second;
+  baseAccent = theme.accent;
+  baseSecond = theme.second;
+
+  if (settings.customAccent) {
+    const lighter = HudLogic.rgbToHex(
+      hexToRgb(settings.customAccent).map(channel => Math.round(channel + (255 - channel) * .28)));
+    baseAccent = settings.customAccent;
+    baseSecond = settings.customSecond || lighter;
+
+    const custom = HudLogic.themeFromPair(baseAccent,baseSecond);
+    root.setProperty("--accent",custom.accent);
+    root.setProperty("--accent-rgb",custom.accentRgb);
+    root.setProperty("--accent-two",custom.second);
+    root.setProperty("--accent-two-rgb",custom.secondRgb);
+
+    // Two chosen colours also tint the panel.
+    if (settings.customSecond) {
+      root.setProperty("--panel",`rgba(${custom.panel},.82)`);
+      root.setProperty("--panel-strong",`rgba(${custom.panel},.94)`);
+    }
+  }
   applyHeatAccent();
 
   METRIC_KEYS.forEach(key => {
@@ -2874,6 +2922,7 @@ function applySettings() {
   });
   $("#reactiveToggle").checked = settings.reactive;
   $("#accentPicker").value = settings.customAccent || "#ff3347";
+  $("#secondPicker").value = settings.customSecond || "#ff7a66";
   $("#tempWarn").value = settings.tempWarn;
   $("#tempDanger").value = settings.tempDanger;
   $("#powerWarn").value = settings.powerWarn;
@@ -3151,6 +3200,14 @@ $("#fontChoices").addEventListener("click",event => {
   applySettings();
 });
 
+$("#secondPicker").addEventListener("input",event => {
+  // A second colour needs a first one: start from the current theme's.
+  settings.customAccent = settings.customAccent || (THEMES[settings.theme] || THEMES.crimson).accent;
+  settings.customSecond = event.target.value;
+  saveSettings();
+  applySettings();
+});
+
 $("#accentPicker").addEventListener("input",event => {
   settings.customAccent = event.target.value;
   saveSettings();
@@ -3159,6 +3216,7 @@ $("#accentPicker").addEventListener("input",event => {
 
 $("#accentReset").addEventListener("click",() => {
   settings.customAccent = "";
+  settings.customSecond = "";
   saveSettings();
   applySettings();
 });
@@ -3391,9 +3449,11 @@ function cycleTheme() {
   const current = themes.indexOf(settings.theme);
 
   settings.theme = themes[(current + 1) % themes.length];
+  // A custom colour would otherwise stay on top and hide the new theme.
+  settings.customAccent = "";
   saveSettings();
   applySettings();
-  toast(`Theme: ${settings.theme}`);
+  toast(`Theme: ${THEMES[settings.theme].name || settings.theme}`);
 }
 
 function toast(message) {

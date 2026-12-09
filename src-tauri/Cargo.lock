@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "amd-liquid-hud"
-version = "3.1.4"
+version = "3.1.5"
 dependencies = [
  "serde",
  "tauri",
