@@ -1003,8 +1003,7 @@ body[data-layout="overlay"] #overlay {
   }
 
   .device-name,
-  .source,
-  .minimize-button {
+  .source {
     display: none;
   }
 }
@@ -2992,55 +2991,98 @@ function applySettings() {
    slider does not fire a fit per pixel. */
 let fitTimer = null;
 let lastPinKey = "";
+let lastFitWidth = 0;
+let lastFitHeight = 0;
+let fitPasses = 0;
 
-/* A window that changes size without a settings change still has to agree with
-   its content. The strip is not resizable by the user, so re-fitting it on a
-   resize is free; the settings window is resizable on purpose and the panel
-   now takes its width, so the window is left alone there. */
-if (ROLE === "overlay") window.addEventListener("resize", () => requestFit());
+/* Any window resize is a chance for the panel and the window to disagree, so
+   both windows re-fit on one. fitNow stops as soon as the two sizes match, so
+   the fit's own resize settles in one pass instead of looping. */
+window.addEventListener("resize", () => requestFit());
 
 function requestFit() {
   if (fitTimer) clearTimeout(fitTimer);
 
+  fitPasses = 0;
+
   fitTimer = setTimeout(() => {
     fitTimer = null;
 
-    // A maximised window is the screen: asking Windows to fit the panel would
-    // shrink it back the moment a setting changed.
-    if (document.body.dataset.maximized === "true") return;
+    // The size control, the font and the grid all change how big the panel is,
+    // and the browser only knows the new size once it has laid the page out
+    // again. Measure after two frames so the change is in layout and painted
+    // rather than half applied.
+    requestAnimationFrame(() => requestAnimationFrame(fitNow));
+  },200);
+}
 
-    const panel = document.querySelector("#overlay");
-    if (!panel) return;
+/* The panel's size depends on the window it is drawn in: the grid reflows at
+   narrow widths and the header drops pieces. So one measurement is not enough.
+   The window is set from the panel, the window then changes the viewport, and
+   the panel can land at a different size than the one it was measured at, which
+   leaves the window bigger than the panel and a bare backdrop around it. Measure,
+   set, measure again, and stop as soon as the two agree. Bounded at four passes,
+   and a difference of one pixel counts as agreement. */
+function fitNow() {
+  // A maximised window is the screen: asking Windows to fit the panel would
+  // shrink it back the moment a setting changed.
+  if (document.body.dataset.maximized === "true") return;
 
-    const box = panel.getBoundingClientRect();
-    if (!box.width || !box.height) return;
+  const panel = document.querySelector("#overlay");
+  if (!panel) return;
 
-    // The drawer is content too: with it open the window has to be wide enough
-    // for the panel and the drawer together, or the drawer is clipped.
-    let fitWidth = Math.ceil(box.width);
-    let fitHeight = Math.ceil(box.height);
-    const drawer = document.querySelector("#settings");
-    if (ROLE !== "overlay" && drawer && drawer.classList.contains("open")) {
-      const d = drawer.getBoundingClientRect();
-      fitWidth = Math.ceil(Math.max(box.right, d.right) - Math.min(box.left, d.left));
-      fitHeight = Math.ceil(Math.max(box.bottom, d.bottom) - Math.min(box.top, d.top));
-    }
+  // The panel is scaled with the zoom property, and the size a browser reports
+  // for a zoomed element is not the size it paints. The window has to be the
+  // painted size, or it ends up bigger than the panel with the bare backdrop
+  // showing around and below the tiles. offsetWidth/offsetHeight are the layout
+  // size before the element's own zoom, so multiplying by that zoom gives the
+  // painted box whatever the engine reports for a rect.
+  const zoom = Number(getComputedStyle(panel).zoom) || 1;
+  const rect = panel.getBoundingClientRect();
+  const paintedWidth = (panel.offsetWidth || rect.width) * zoom;
+  const paintedHeight = (panel.offsetHeight || rect.height) * zoom;
+  const box = {
+    left: rect.left,
+    top: rect.top,
+    width: paintedWidth,
+    height: paintedHeight,
+    right: rect.left + paintedWidth,
+    bottom: rect.top + paintedHeight,
+  };
+  if (!box.width || !box.height) return;
 
-    // Pin to the edge only when the layout, the edge or the settings drawer
-    // changed. Pinning on every fit would snap a dragged strip back.
-    const key = `${settings.layout}:${settings.overlaySide}:${document.body.dataset.settings}`;
-    const pin = key !== lastPinKey;
-    lastPinKey = key;
+  // The drawer is content too: with it open the window has to be wide enough
+  // for the panel and the drawer together, or the drawer is clipped.
+  let fitWidth = Math.ceil(box.width);
+  let fitHeight = Math.ceil(box.height);
+  const drawer = document.querySelector("#settings");
+  if (ROLE !== "overlay" && drawer && drawer.classList.contains("open")) {
+    const d = drawer.getBoundingClientRect();
+    fitWidth = Math.ceil(Math.max(box.right, d.right) - Math.min(box.left, d.left));
+    fitHeight = Math.ceil(Math.max(box.bottom, d.bottom) - Math.min(box.top, d.top));
+  }
 
-    if (ROLE === "overlay") {
-      invokeOptional("fit_overlay",{
-        width: fitWidth,
-        height: fitHeight,
-        side: settings.overlaySide
-      });
-      return;
-    }
+  // Pin to the edge only when the layout, the edge or the settings drawer
+  // changed. Pinning on every fit would snap a dragged strip back.
+  const key = `${settings.layout}:${settings.overlaySide}:${document.body.dataset.settings}`;
+  const pin = key !== lastPinKey;
+  lastPinKey = key;
 
+  const settled = Math.abs(fitWidth - lastFitWidth) <= 1
+    && Math.abs(fitHeight - lastFitHeight) <= 1;
+
+  if (settled && !pin) return;
+
+  lastFitWidth = fitWidth;
+  lastFitHeight = fitHeight;
+
+  if (ROLE === "overlay") {
+    invokeOptional("fit_overlay",{
+      width: fitWidth,
+      height: fitHeight,
+      side: settings.overlaySide
+    });
+  } else {
     invokeOptional("fit_window",{
       width: fitWidth,
       height: fitHeight,
@@ -3048,7 +3090,14 @@ function requestFit() {
       side: settings.overlaySide,
       pin
     });
-  },200);
+  }
+
+  // The window is about to change size, which can change the panel's own size.
+  // Look again on the next frames and only stop when the two agree.
+  if (fitPasses < 4) {
+    fitPasses += 1;
+    requestAnimationFrame(() => requestAnimationFrame(fitNow));
+  }
 }
 
 /* ---------------------------------------------------------
