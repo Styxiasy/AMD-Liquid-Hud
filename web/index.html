@@ -74,9 +74,9 @@ interface visibly enters DEMO mode and never presents simulated values as real.
   --accent-two: #ff7a66;
   --accent-two-rgb: 255,122,102;
   --text: #f8f9fc;
-  --muted: #9da3b3;
-  --panel: rgba(13,15,21,.77);
-  --panel-strong: rgba(12,14,20,.92);
+  --muted: #c2c8d4;
+  --panel: rgba(13,15,21,1);
+  --panel-strong: rgba(12,14,20,1);
   --tile: rgba(255,255,255,.055);
   --tile-hover: rgba(255,255,255,.085);
   --line: rgba(255,255,255,.11);
@@ -133,11 +133,29 @@ body {
   box-shadow:
     0 24px 70px var(--shadow),
     inset 0 1px rgba(255,255,255,.1);
-  backdrop-filter: blur(30px) saturate(160%);
-  -webkit-backdrop-filter: blur(30px) saturate(160%);
-  opacity: var(--glass-opacity);
+  /* The panel is a solid surface now, so nothing behind the window reads
+     through it. The slider no longer fades the whole panel. */
+  opacity: 1;
   transform: translateZ(0);
 }
+
+/* 3.1.8: the window is sized to the content. The panel used to keep 10px of
+   inner padding, which showed up as a dead band between the tile grid and the
+   window edge: visible slack that also ate clicks. The grid owns its own
+   gutter through `gap`, so the padding goes. The header row keeps the drag
+   handle and the window controls but stops painting a band of background
+   above the tiles. */
+body[data-role="overlay"] #overlay main,
+body[data-role="overlay"] #overlay .hud-body { padding: var(--gutter-inset); }
+body[data-role="overlay"] #overlay > header {
+  margin: var(--gutter-inset) var(--gutter-inset) 0;
+  background: transparent;
+  border-bottom: 0;
+}
+/* One gutter value, owned by the layout: the same 7px the grid uses between
+   tiles, applied once around the content and included in the window size. The
+   window is the grid plus this gutter and nothing else. */
+:root { --gutter: 7px; --gutter-inset: calc(var(--gutter) - 1px); }
 
 /* Appearance options. The frame, panel fill and blur are user choices, so the
    borderless look is the default rather than something bolted on. */
@@ -1039,7 +1057,7 @@ body[data-skin="terminal"] {
 }
 body[data-skin="terminal"] #overlay {
   border-radius: 0;
-  background: rgba(4,9,6,.94);
+  background: rgba(4,9,6,1);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1085,7 +1103,7 @@ body[data-skin="blueprint"] #overlay {
   background:
     linear-gradient(rgba(120,180,255,.10) 1px,transparent 1px) 0 0 / 18px 18px,
     linear-gradient(90deg,rgba(120,180,255,.10) 1px,transparent 1px) 0 0 / 18px 18px,
-    rgba(10,28,64,.92);
+    rgba(10,28,64,1);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1350,33 +1368,10 @@ body[data-role="settings"] {
 /* The window has no caption bar of its own now: the panel's header is the title
    bar, so its three buttons are the window's. The strip is a different window,
    click-through, with no buttons at all. */
-#maximizeButton .glyph-restore { display: none; }
-#maximizeButton[data-state="restore"] .glyph-max { display: none; }
-#maximizeButton[data-state="restore"] .glyph-restore { display: block; }
-
-/* A window with no caption bar has no resize border either, so the panel draws
-   thin grab strips on its own edges and corners and hands the drag to Windows
-   once one is grabbed. */
-#resizeEdges > div { position: fixed; z-index: 40; }
-body[data-role="overlay"] #resizeEdges { display: none; }
-#resizeEdges .n { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
-#resizeEdges .s { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
-#resizeEdges .e { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
-#resizeEdges .w { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
-#resizeEdges .ne { top: 0; right: 0; width: 11px; height: 11px; cursor: nesw-resize; }
-#resizeEdges .nw { top: 0; left: 0; width: 11px; height: 11px; cursor: nwse-resize; }
-#resizeEdges .se { bottom: 0; right: 0; width: 11px; height: 11px; cursor: nwse-resize; }
-#resizeEdges .sw { bottom: 0; left: 0; width: 11px; height: 11px; cursor: nesw-resize; }
-
 /* Maximised, the window is the screen, so the panel fills it instead of
    floating as a small card in an empty window. */
-body[data-role="settings"][data-maximized="true"] #overlay {
-  width: 100vw;
-  height: 100vh;
-  max-width: none;
-  max-height: none;
-  border-radius: 0;
-}
+/* No maximized state: the window is the content plus the gutter, so a maximized
+   window has no meaning and no rule. */
 
 body[data-role="overlay"] .ambient,
 body[data-role="overlay"] header .actions,
@@ -1514,19 +1509,7 @@ body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M5 12h14"></path>
         </svg>
-      </button>
-
-      <button class="icon-button" id="maximizeButton" title="Maximize" aria-label="Maximize" data-state="maximize">
-        <svg class="glyph-max" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="5" y="5" width="14" height="14" rx="2"></rect>
-        </svg>
-        <svg class="glyph-restore" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="4" y="9" width="11" height="11" rx="2"></rect>
-          <path d="M8 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"></path>
-        </svg>
-      </button>
-
-      <button class="icon-button danger" id="closeButton" title="Close" aria-label="Close">
+      </button><button class="icon-button danger" id="closeButton" title="Close" aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="m6 6 12 12M18 6 6 18"></path>
         </svg>
@@ -1708,18 +1691,6 @@ body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 
       </div>
     </section>
   </main>
-
-  <div id="resizeEdges" aria-hidden="true">
-    <div class="resize-edge n" data-dir="North"></div>
-    <div class="resize-edge s" data-dir="South"></div>
-    <div class="resize-edge e" data-dir="East"></div>
-    <div class="resize-edge w" data-dir="West"></div>
-    <div class="resize-edge ne" data-dir="NorthEast"></div>
-    <div class="resize-edge nw" data-dir="NorthWest"></div>
-    <div class="resize-edge se" data-dir="SouthEast"></div>
-    <div class="resize-edge sw" data-dir="SouthWest"></div>
-  </div>
-
   <aside id="settings">
     <div class="settings-header">
       <h2>Overlay settings</h2>
@@ -1842,14 +1813,6 @@ body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 
       </div>
     </div>
 
-    <div class="settings-section">
-      <div class="settings-label">Glass opacity</div>
-
-      <div class="range-row">
-        <input id="opacityRange" type="range" min="45" max="100" value="90">
-        <output class="range-output" id="opacityOutput">90%</output>
-      </div>
-    </div>
 
     <div class="settings-section">
       <div class="settings-label">Game overlay</div>
@@ -1867,11 +1830,6 @@ body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 
         <button class="choice active" data-side="right">Top right</button>
         <button class="choice" data-side="bottom-left">Bottom left</button>
         <button class="choice" data-side="bottom-right">Bottom right</button>
-      </div>
-
-      <div class="range-row" style="margin-top:8px">
-        <input id="overlayOpacityRange" type="range" min="25" max="95" value="62">
-        <output class="range-output" id="overlayOpacityOutput">62%</output>
       </div>
 
       <p class="note" style="margin-top:8px">
@@ -2914,8 +2872,8 @@ function applySettings() {
   root.setProperty("--accent-two",theme.second);
   root.setProperty("--accent-two-rgb",theme.secondRgb);
   const tint = theme.panel || "13,15,21";
-  root.setProperty("--panel",`rgba(${tint},.82)`);
-  root.setProperty("--panel-strong",`rgba(${tint},.94)`);
+  root.setProperty("--panel",`rgba(${tint},1)`);
+  root.setProperty("--panel-strong",`rgba(${tint},1)`);
   // The overlay strip is meant to be seen through, so it keeps its own
   // opacity instead of borrowing the panel's.
   const opacity = (settings.layout === "overlay" || settings.layout === "mini") ? settings.overlayOpacity : settings.opacity;
@@ -2980,10 +2938,6 @@ function applySettings() {
   document.body.style.fontSize = `${settings.scale}%`;
   document.documentElement.classList.toggle("reduce-motion",settings.reduceMotion);
 
-  $("#opacityRange").value = settings.opacity;
-  $("#opacityOutput").textContent = `${settings.opacity}%`;
-  $("#overlayOpacityRange").value = settings.overlayOpacity;
-  $("#overlayOpacityOutput").textContent = `${settings.overlayOpacity}%`;
   $("#radiusRange").value = settings.radius;
   $("#radiusOutput").textContent = `${settings.radius}px`;
   $("#blurToggle").checked = settings.blur;
@@ -3038,6 +2992,12 @@ function applySettings() {
 let fitTimer = null;
 let lastPinKey = "";
 
+/* A window that changes size without a settings change still has to agree with
+   its content. The strip is not resizable by the user, so re-fitting it on a
+   resize is free; the settings window is resizable on purpose and the panel
+   now takes its width, so the window is left alone there. */
+if (ROLE === "overlay") window.addEventListener("resize", () => requestFit());
+
 function requestFit() {
   if (fitTimer) clearTimeout(fitTimer);
 
@@ -3054,6 +3014,17 @@ function requestFit() {
     const box = panel.getBoundingClientRect();
     if (!box.width || !box.height) return;
 
+    // The drawer is content too: with it open the window has to be wide enough
+    // for the panel and the drawer together, or the drawer is clipped.
+    let fitWidth = Math.ceil(box.width);
+    let fitHeight = Math.ceil(box.height);
+    const drawer = document.querySelector("#settings");
+    if (ROLE !== "overlay" && drawer && drawer.classList.contains("open")) {
+      const d = drawer.getBoundingClientRect();
+      fitWidth = Math.ceil(Math.max(box.right, d.right) - Math.min(box.left, d.left));
+      fitHeight = Math.ceil(Math.max(box.bottom, d.bottom) - Math.min(box.top, d.top));
+    }
+
     // Pin to the edge only when the layout, the edge or the settings drawer
     // changed. Pinning on every fit would snap a dragged strip back.
     const key = `${settings.layout}:${settings.overlaySide}:${document.body.dataset.settings}`;
@@ -3062,16 +3033,16 @@ function requestFit() {
 
     if (ROLE === "overlay") {
       invokeOptional("fit_overlay",{
-        width: Math.ceil(box.width),
-        height: Math.ceil(box.height),
+        width: fitWidth,
+        height: fitHeight,
         side: settings.overlaySide
       });
       return;
     }
 
     invokeOptional("fit_window",{
-      width: Math.ceil(box.width),
-      height: Math.ceil(box.height),
+      width: fitWidth,
+      height: fitHeight,
       layout: settings.layout,
       side: settings.overlaySide,
       pin
@@ -3136,22 +3107,6 @@ function hudWindow() {
   try { return api.getCurrentWindow(); } catch { return null; }
 }
 
-function paintMaximizeState(maximized) {
-  document.body.dataset.maximized = maximized ? "true" : "false";
-  const button = $("#maximizeButton");
-  if (!button) return;
-  button.dataset.state = maximized ? "restore" : "maximize";
-  const label = maximized ? "Restore" : "Maximize";
-  button.title = label;
-  button.setAttribute("aria-label",label);
-}
-
-async function syncMaximizeState() {
-  const win = hudWindow();
-  if (!win) return;
-  try { paintMaximizeState(await win.isMaximized()); } catch { /* leave what is drawn */ }
-}
-
 $("#minimizeButton").addEventListener("click",async () => {
   const win = hudWindow();
   if (win) {
@@ -3161,29 +3116,10 @@ $("#minimizeButton").addEventListener("click",async () => {
   await invokeOptional("minimize_overlay");
 });
 
-$("#maximizeButton").addEventListener("click",async () => {
-  const win = hudWindow();
-  if (!win) return;
-  try { await win.toggleMaximize(); } catch { /* nothing to do about a refused call */ }
-  await syncMaximizeState();
-  requestFit();
-});
-
-$("#resizeEdges").addEventListener("mousedown",async event => {
-  const edge = event.target.closest("[data-dir]");
-  if (!edge) return;
-  event.preventDefault();
-  const win = hudWindow();
-  if (!win) return;
-  try { await win.startResizeDragging(edge.dataset.dir); } catch { /* not resizable */ }
-});
-
 (async () => {
   const win = hudWindow();
   if (!win) return;
   try {
-    await syncMaximizeState();
-    await win.onResized(() => { syncMaximizeState(); });
   } catch { /* a browser preview has no window to ask */ }
 })();
 
@@ -3356,12 +3292,6 @@ $("#radiusRange").addEventListener("input",event => {
   applySettings();
 });
 
-$("#overlayOpacityRange").addEventListener("input",event => {
-  settings.overlayOpacity = Number(event.target.value);
-  saveSettings();
-  applySettings();
-});
-
 $("#pollChoices").addEventListener("click",event => {
   const button = event.target.closest("[data-poll]");
   if (!button) return;
@@ -3370,12 +3300,6 @@ $("#pollChoices").addEventListener("click",event => {
   saveSettings();
   applySettings();
   startPolling();
-});
-
-$("#opacityRange").addEventListener("input",event => {
-  settings.opacity = Number(event.target.value);
-  saveSettings();
-  applySettings();
 });
 
 $("#scaleRange").addEventListener("input",event => {

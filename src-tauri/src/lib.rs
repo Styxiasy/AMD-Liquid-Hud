@@ -279,6 +279,8 @@ fn fit_window(
     // The strip is 186 px wide at 100% and shrinks with the size control, so
     // the overlay window follows it down to the narrowest the page can draw
     // (150 px) instead of leaving a transparent band beside a smaller panel.
+    // The window is the content, so there is no floor above the content width:
+    // a 480px floor on a 390px panel was itself a source of empty bands.
     let minimum = if layout == "overlay" {
         150.0
     } else if layout == "vertical" {
@@ -286,11 +288,12 @@ fn fit_window(
     } else if top {
         100.0
     } else {
-        480.0
+        0.0
     };
     // The strip sits on top of a game, so it keeps no transparent margin
     // around itself: a transparent pixel still takes the mouse.
-    let padding = if overlay { 2.0 } else { 12.0 };
+    // The panel carries its own gutter now, so the window adds nothing to it.
+    let padding = if overlay { 2.0 } else { 0.0 };
     let target_width = (width.max(minimum) + padding).clamp(100.0, 1400.0);
     let target_height = (height + padding).clamp(120.0, 1400.0);
     let _ = window.set_size(tauri::LogicalSize::new(target_width, target_height));
