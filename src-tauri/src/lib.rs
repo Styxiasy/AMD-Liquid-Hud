@@ -217,12 +217,12 @@ fn set_always_on_top(window: tauri::WebviewWindow, enabled: bool) -> Result<bool
     Ok(true)
 }
 
+/// The switch belongs to the in-game strip. It takes no window argument on
+/// purpose: there is no caller that can hand it the settings window, so the
+/// app's own interface can never be made unclickable from here.
 #[tauri::command]
-fn set_click_through(window: tauri::WebviewWindow, enabled: bool) -> Result<bool, String> {
-    window
-        .set_ignore_cursor_events(enabled)
-        .map_err(|error| error.to_string())?;
-    hotkey::set_click_through(enabled);
+fn set_click_through(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    shell::set_click_through(&app, enabled);
     Ok(true)
 }
 
@@ -296,52 +296,32 @@ fn fit_window(
     let padding = if overlay { 2.0 } else { 0.0 };
     let target_width = (width.max(minimum) + padding).clamp(100.0, 1400.0);
     let target_height = (height + padding).clamp(120.0, 1400.0);
-    let _ = window.set_size(tauri::LogicalSize::new(target_width, target_height));
 
-    if overlay && pin.unwrap_or(true) {
+    if overlay {
+        // The strip is sized and pinned in one call, and the position is worked
+        // out from the size being applied. Doing it in two steps, size here and
+        // position after, leaves a right-anchored strip hanging off the edge it
+        // was pinned to, so this is the only path that may place it. `pin` is
+        // kept in the signature because the page sends it; the position is now
+        // recomputed on every fit rather than only when the corner changed.
         let side = side.unwrap_or_else(|| "right".to_string());
-        pin_to_edge(&window, target_width, target_height, &side, top);
+        shell::place_overlay(&window, target_width, target_height, &side);
+        return;
     }
-}
 
-/// Puts the overlay strip against a screen edge, vertically centred. It uses
-/// the monitor the window is already on, so a second screen works too.
-fn pin_to_edge(window: &tauri::WebviewWindow, width: f64, height: f64, side: &str, top: bool) {
-    let monitor = match window.current_monitor() {
-        Ok(Some(monitor)) => monitor,
-        _ => return,
-    };
-
-    let scale = monitor.scale_factor();
-    let screen = monitor.size().to_logical::<f64>(scale);
-    let origin = monitor.position().to_logical::<f64>(scale);
-    let margin = 10.0;
-
-    let x = if side.ends_with("left") {
-        origin.x + margin
-    } else {
-        origin.x + screen.width - width - margin
-    };
-    let y = if top {
-        origin.y + margin
-    } else {
-        origin.y + ((screen.height - height) / 2.0).max(0.0)
-    };
-
-    let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+    let _ = window.set_size(tauri::LogicalSize::new(target_width, target_height));
+    let _ = pin;
 }
 
 /* ------------------- click-through escape hatch ------------------- */
 
 #[cfg(target_os = "windows")]
 mod hotkey {
-    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::thread;
     use std::time::Duration;
-    use tauri::Manager;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU};
 
-    static CLICK_THROUGH: AtomicBool = AtomicBool::new(false);
     static TOGGLE_VK: AtomicU32 = AtomicU32::new(0x78); // F9
     static TOGGLE_MODS: AtomicU32 = AtomicU32::new(0);
 
@@ -381,17 +361,14 @@ mod hotkey {
         });
     }
 
-    pub fn set_click_through(enabled: bool) {
-        CLICK_THROUGH.store(enabled, Ordering::Relaxed);
-    }
-
-    /// While the window ignores the mouse, Ctrl+Alt+H gives input back. Without
-    /// this the user could only recover the window from the taskbar.
+    /// While the strip ignores the mouse, Ctrl+Alt+H gives it back. The settings
+    /// window is never click-through, so its own switch is always the other way
+    /// out of this.
     pub fn watch(app: tauri::AppHandle) {
         use tauri::Emitter;
         thread::spawn(move || loop {
             thread::sleep(Duration::from_millis(120));
-            if !CLICK_THROUGH.load(Ordering::Relaxed) {
+            if !crate::shell::click_through() {
                 continue;
             }
             let pressed = unsafe {
@@ -400,10 +377,7 @@ mod hotkey {
                     && GetAsyncKeyState('H' as i32) < 0
             };
             if pressed {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.set_ignore_cursor_events(false);
-                }
-                CLICK_THROUGH.store(false, Ordering::Relaxed);
+                crate::shell::set_click_through(&app, false);
                 let _ = app.emit("click-through-off", true);
             }
         });
@@ -414,7 +388,6 @@ mod hotkey {
 mod hotkey {
     pub fn set_toggle(_vk: u32, _mods: u32) {}
     pub fn watch_toggle(_app: tauri::AppHandle) {}
-    pub fn set_click_through(_enabled: bool) {}
     pub fn watch(_app: tauri::AppHandle) {}
 }
 

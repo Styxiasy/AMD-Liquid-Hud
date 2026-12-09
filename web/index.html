@@ -398,9 +398,22 @@ header {
 }
 
 .hud-grid {
-  display: grid;
-  grid-template-columns: repeat(6,minmax(105px,1fr));
-  gap: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  --grid-gap: 7px;
+  --cols: 6;
+  gap: var(--grid-gap);
+}
+
+/* The row the tiles end on is filled rather than left short. A tile's minimum
+   width is one column of the current layout, so the number of tiles per row is
+   the same as the old grid, and whatever space is left on the last row is
+   shared out between the tiles on it instead of standing empty beside a lone
+   tile. The 0.02px keeps sub-pixel rounding from pushing a full row onto the
+   next line. */
+.hud-grid > .metric {
+  flex: 1 1 0;
+  min-width: calc((100% - (var(--cols) - 1) * var(--grid-gap)) / var(--cols) - 0.02px);
 }
 
 .metric {
@@ -605,7 +618,7 @@ body[data-layout="corner"] #overlay {
 }
 
 body[data-layout="corner"] .hud-grid {
-  grid-template-columns: repeat(3,1fr);
+  --cols: 3;
 }
 
 body[data-layout="corner"] .details {
@@ -638,7 +651,7 @@ body[data-layout="vertical"] .minimize-button {
 }
 
 body[data-layout="vertical"] .hud-grid {
-  grid-template-columns: 1fr;
+  --cols: 1;
 }
 
 /* The sub-value used to be pinned to the tile's bottom-right corner, which put
@@ -684,8 +697,8 @@ body[data-layout="minimal"] #hud {
 }
 
 body[data-layout="minimal"] .hud-grid {
-  grid-template-columns: repeat(6,1fr);
-  gap: 4px;
+  --cols: 6;
+  --grid-gap: 4px;
 }
 
 body[data-layout="minimal"] .metric {
@@ -708,7 +721,7 @@ body[data-layout="minimal"] .metric-value {
 @media (max-width: 560px) {
   body[data-layout="minimal"] .hud-grid,
   body[data-layout="mini"] .hud-grid {
-    grid-template-columns: repeat(3,1fr);
+    --cols: 3;
   }
 }
 
@@ -739,8 +752,8 @@ body[data-layout="overlay"] #hud {
 }
 
 body[data-layout="overlay"] .hud-grid {
-  grid-template-columns: 1fr;
-  gap: 3px;
+  --cols: 1;
+  --grid-gap: 3px;
 }
 
 body[data-layout="overlay"] .metric {
@@ -985,7 +998,7 @@ body[data-layout="overlay"] #overlay {
 
 @media (max-width: 740px) {
   .hud-grid {
-    grid-template-columns: repeat(3,1fr);
+    --cols: 3;
   }
 
   .details {
@@ -995,7 +1008,7 @@ body[data-layout="overlay"] #overlay {
 
 @media (max-width: 470px) {
   .hud-grid {
-    grid-template-columns: repeat(2,1fr);
+    --cols: 2;
   }
 
   .details {
@@ -1327,7 +1340,10 @@ body[data-layout="mini"] header,
 body[data-layout="mini"] .details,
 body[data-layout="mini"] .metric:not([data-mini]) { display: none; }
 body[data-layout="mini"] #hud { padding: 6px; }
+/* Mini shows two tiles in two columns, so it keeps the grid: its tiles are a
+   fixed size by design and there is no short row to fill. */
 body[data-layout="mini"] .hud-grid {
+  display: grid;
   grid-template-columns: repeat(2,auto);
   gap: 5px;
 }
@@ -1473,7 +1489,7 @@ body[data-settings="open"] #overlay { min-height: 640px; }
 .theme:hover { transform: scale(1.12); }
 
 /* FPS is what a player looks for first: a full-width tile on the dashboard. */
-body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 1 / -1; }
+body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; flex: 0 0 100%; min-width: 100%; }
 </style>
 </head>
 
@@ -1995,7 +2011,7 @@ body[data-layout="corner"] .metric[data-metric="fps"] { order: -1; grid-column: 
       </div>
 
       <div class="toggle-row">
-        <span class="toggle-name">Click-through</span>
+        <span class="toggle-name">Click-through in game</span>
         <label class="switch">
           <input id="clickThrough" type="checkbox">
           <span></span>
@@ -2066,7 +2082,7 @@ const DEFAULT_SETTINGS = {
   pollInterval: 500,
   autoTheme: true,
   alwaysOnTop: true,
-  clickThrough: false,
+  clickThrough: true,
   reduceMotion: false
 };
 
@@ -2169,8 +2185,8 @@ const DEMO_BASE = {
 
 let settings = loadSettings();
 
-// The strip is always the overlay layout, always click-through, and it never
-// writes the stored settings: the settings window is the only owner of those.
+// The strip is always the overlay layout and it never writes the stored
+// settings: the settings window is the only owner of those.
 if (ROLE === "overlay") {
   settings.layout = "overlay";
   settings.clickThrough = true;
@@ -2758,9 +2774,10 @@ function loadSettingsFrom(saved) {
   merged.alwaysOnTop = merged.alwaysOnTop !== false;
   merged.reduceMotion = merged.reduceMotion === true;
 
-  // The window always starts accepting the mouse. A saved "click-through" would
-  // otherwise show a ticked switch over a window that is not click-through.
-  merged.clickThrough = false;
+  // Click-through is the strip's setting, and the strip is built to match it, so
+  // the value is kept. It never reaches this window: the settings window always
+  // takes the mouse, which is what makes the switch the way out of it.
+  merged.clickThrough = merged.clickThrough !== false;
 
   return merged;
 }
@@ -3333,10 +3350,6 @@ $("#clickThrough").addEventListener("change",async event => {
   settings.clickThrough = event.target.checked;
   saveSettings();
 
-  if (settings.clickThrough) {
-    setSettingsOpen(false);
-  }
-
   const result = await invokeOptional("set_click_through",{
     enabled: settings.clickThrough
   });
@@ -3798,7 +3811,7 @@ $("#resetButton").addEventListener("click",event => {
   invokeOptional("set_game_switch",{ enabled: settings.autoOverlay });
   invokeOptional("set_fps_wanted",{ enabled: settings.show.fps });
   invokeOptional("set_always_on_top",{ enabled: settings.alwaysOnTop });
-  invokeOptional("set_click_through",{ enabled: false });
+  invokeOptional("set_click_through",{ enabled: settings.clickThrough });
   toast("Settings reset. Game profiles were kept.");
 });
 
@@ -3820,6 +3833,11 @@ if (getInvoke() && ROLE === "settings") {
 if (ROLE === "settings") {
   invokeOptional("set_always_on_top",{
     enabled: settings.alwaysOnTop
+  });
+  // The strip is built click-through. A saved "off" is applied here, and it is
+  // the strip that changes, never this window.
+  invokeOptional("set_click_through",{
+    enabled: settings.clickThrough
   });
 }
 

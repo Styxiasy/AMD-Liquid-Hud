@@ -30,6 +30,12 @@ static GAME_SWITCH: AtomicBool = AtomicBool::new(true);
 static FPS_WANTED: AtomicBool = AtomicBool::new(true);
 static GAME_ACTIVE: AtomicBool = AtomicBool::new(false);
 static OVERLAY_SHOWN: AtomicBool = AtomicBool::new(false);
+/// Whether the strip ignores the mouse. It starts on, which is how the strip is
+/// meant to behave over a game, and the switch in the settings window is the
+/// only thing that changes it. The settings window itself is never
+/// click-through: a window the user cannot click is a window he cannot use to
+/// undo this.
+static CLICK_THROUGH: AtomicBool = AtomicBool::new(true);
 
 /// Whether the game in front has taken the display for itself. Nothing of ours
 /// can be drawn over that, so the strip stays hidden instead of being shown
@@ -121,9 +127,13 @@ pub fn build_overlay(app: &AppHandle, init_script: String) -> tauri::Result<Webv
     {
         // WS_EX_TRANSPARENT alone does not pass the mouse to another program's
         // window; this also sets WS_EX_LAYERED and lets Tauri remember both.
-        let _ = window.set_ignore_cursor_events(true);
-        if let Some(hwnd) = raw::hwnd_of(&window) {
-            raw::make_passive(hwnd);
+        // A strip the user has asked to be clickable is built clickable.
+        let click_through = CLICK_THROUGH.load(Ordering::Relaxed);
+        let _ = window.set_ignore_cursor_events(click_through);
+        if click_through {
+            if let Some(hwnd) = raw::hwnd_of(&window) {
+                raw::make_passive(hwnd);
+            }
         }
     }
 
@@ -183,10 +193,12 @@ pub fn sync_overlay(app: &AppHandle) {
     }
 
     if wanted && anchor.is_some() && !EXCLUSIVE.load(Ordering::Relaxed) {
+        // Size and position first, then show: a strip that is shown before it
+        // is placed is visible for a frame wherever Windows last left it.
+        replace_overlay(app);
         if !OVERLAY_SHOWN.load(Ordering::Relaxed) {
             show_overlay(app);
         }
-        replace_overlay(app);
     } else if OVERLAY_SHOWN.load(Ordering::Relaxed) {
         hide_overlay(app);
     }
@@ -315,6 +327,33 @@ fn restore_main(app: &AppHandle) {
     let _ = window.unminimize();
 }
 
+/// Click-through belongs to the strip and to nothing else. The switch lives in
+/// the settings window, which has to stay clickable whatever the switch says,
+/// so this takes no window of its own: it can only ever reach the overlay.
+pub fn set_click_through(app: &AppHandle, enabled: bool) {
+    CLICK_THROUGH.store(enabled, Ordering::Relaxed);
+
+    let Some(overlay) = app.get_webview_window(OVERLAY) else {
+        // No strip on screen yet; the flag is applied when it is built.
+        return;
+    };
+
+    let _ = overlay.set_ignore_cursor_events(enabled);
+
+    #[cfg(target_os = "windows")]
+    {
+        if enabled {
+            if let Some(hwnd) = raw::hwnd_of(&overlay) {
+                raw::make_passive(hwnd);
+            }
+        }
+    }
+}
+
+pub fn click_through() -> bool {
+    CLICK_THROUGH.load(Ordering::Relaxed)
+}
+
 /// Sizes and pins the overlay strip against the top of the chosen edge.
 ///
 /// The area it is laid out in is the game window's client area while a game is
@@ -324,9 +363,21 @@ fn restore_main(app: &AppHandle) {
 /// worked out fresh, never remembered, so a strip whose height changes because
 /// a reading was switched on or off stays anchored at the top instead of
 /// growing around a centre point.
+///
+/// The size and the position go to Windows in one call, and the position is
+/// worked out from the size that is being applied. Sizing first and moving
+/// afterwards leaves a right-anchored strip where its left edge used to be,
+/// which reads as "it will only sit on the left".
 pub fn place_overlay(window: &WebviewWindow, width: f64, height: f64, side: &str) {
-    if let Ok(mut slot) = GEOMETRY.lock() {
-        *slot = Some((width, height, side.to_string()));
+    // The strip is the only window that remembers a geometry: a settings window
+    // showing the mini or strip layout places itself through here too, and it
+    // must not overwrite where the strip goes.
+    let strip = window.label() == OVERLAY;
+
+    if strip {
+        if let Ok(mut slot) = GEOMETRY.lock() {
+            *slot = Some((width, height, side.to_string()));
+        }
     }
 
     let anchor = ANCHOR.lock().ok().and_then(|slot| *slot);
@@ -372,11 +423,13 @@ pub fn place_overlay(window: &WebviewWindow, width: f64, height: f64, side: &str
     #[cfg(target_os = "windows")]
     {
         if let Some(hwnd) = raw::hwnd_of(window) {
-            if let Ok(mut slot) = PLACED.lock() {
-                if *slot == Some((x, y, w, h)) {
-                    return;
+            if strip {
+                if let Ok(mut slot) = PLACED.lock() {
+                    if *slot == Some((x, y, w, h)) {
+                        return;
+                    }
+                    *slot = Some((x, y, w, h));
                 }
-                *slot = Some((x, y, w, h));
             }
             raw::place(hwnd, x, y, w, h);
             return;
