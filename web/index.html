@@ -1219,7 +1219,9 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
 .spark {
   grid-area: deco;
   position: static;
-  width: auto;
+  /* width:auto on an SVG with a viewBox resolves to the viewBox's aspect
+     ratio, not to the track: that is how a 344px track drew a 134px line. */
+  width: 100%;
   height: 100%;
   min-height: 14px;
   margin-top: 4px;
@@ -1249,6 +1251,14 @@ body[data-layout="mini"] .spark { display: none; }
 /* The corner panel is tall enough to give the line its own row under the
    number; the row is what reserves the space, so there is no padding to add. */
 body[data-chart="line"][data-layout="corner"] .metric { height: 110px; }
+
+/* A pill's chord is narrow near its ends: on a 114x107 tile it is about 60px at
+   the label row and 53px at the bottom. A trend line needs the full width to be
+   worth reading, so round tiles in the corner panel carry four regions and no
+   line, and their content sits in the wide middle of the shape. The line stays
+   in the bar and in the strip, where the pill's middle is its full width. */
+body[data-skin="capsule"][data-layout="corner"] .spark { display: none; }
+body[data-skin="capsule"][data-layout="corner"] .metric { height: 86px; padding: 18px 12px 14px; }
 /* The strip is 36 px tall, so it has no row to spare: the line takes its own
    column beside the number, and the number truncates rather than running
    under the line. */
