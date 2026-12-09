@@ -393,6 +393,10 @@ header {
      the text: the browser reserves the space and the band takes whatever
      height the tile has left. */
   display: grid;
+  /* minmax(0,1fr): the track may not grow past the tile because a value is
+     wide. Without it the column is sized to the widest value and the whole
+     tile overflows its own rounded edge. */
+  grid-template-columns: minmax(0,1fr);
   grid-template-rows: auto auto auto minmax(0,1fr) auto;
   grid-template-areas: "top" "value" "detail" "deco" "meter";
   min-width: 0;
@@ -428,6 +432,8 @@ header {
   background: rgba(var(--accent-rgb),.13);
   filter: blur(28px);
 }
+
+.metric > * { min-width: 0; }
 
 .metric-top {
   position: relative;
@@ -558,13 +564,12 @@ body[data-layout="bar"] .details {
   display: none;
 }
 
+/* The tile is as tall as its own regions: 69 px is the floor, and a theme
+   whose meter is thicker than the usual 3 px (Brutal: 7 px plus a 2 px border)
+   gets the extra height it needs instead of drawing over the number. */
 body[data-layout="bar"] .metric {
-  height: 69px;
-}
-
-/* A line needs a band under the number, and 69 px has none to give. */
-body[data-chart="line"][data-layout="bar"] .metric {
-  height: 88px;
+  min-height: 69px;
+  height: auto;
 }
 
 body[data-layout="bar"] .metric-detail {
@@ -618,8 +623,12 @@ body[data-layout="vertical"] .hud-grid {
   grid-template-columns: 1fr;
 }
 
+/* The sub-value used to be pinned to the tile's bottom-right corner, which put
+   it in the meter's way as soon as a theme thickened the meter. It sits in the
+   grid's own row now, and the tile takes the height that needs. */
 body[data-layout="vertical"] .metric {
-  height: 58px;
+  min-height: 58px;
+  height: auto;
   padding: 9px 11px;
 }
 
@@ -629,10 +638,7 @@ body[data-layout="vertical"] .metric-value {
 }
 
 body[data-layout="vertical"] .metric-detail {
-  position: absolute;
-  right: 11px;
-  bottom: 13px;
-  max-width: 105px;
+  margin-top: 4px;
   text-align: right;
 }
 
@@ -677,6 +683,17 @@ body[data-layout="minimal"] .metric-value {
   line-height: 24px;
 }
 
+/* Minimal and Mini pack six tiles across. Below 560 px the tile is too narrow
+   for a value and the text clips, so the grid reflows to three across instead.
+   A minimum window width was the other option and it is worse: the strip is
+   186 px wide by design. */
+@media (max-width: 560px) {
+  body[data-layout="minimal"] .hud-grid,
+  body[data-layout="mini"] .hud-grid {
+    grid-template-columns: repeat(3,1fr);
+  }
+}
+
 /* Layout: game overlay. A narrow strip that sits against a screen edge while a
    game runs. Rust pins the window to the edge; this only shapes the content. */
 
@@ -709,7 +726,8 @@ body[data-layout="overlay"] .hud-grid {
 }
 
 body[data-layout="overlay"] .metric {
-  height: 36px;
+  min-height: 36px;
+  height: auto;
   padding: 4px 7px 3px;
   border-radius: 8px;
 }
@@ -1203,7 +1221,7 @@ body[data-skin] #settings .icon-button { color: var(--text); background: transpa
   position: static;
   width: auto;
   height: 100%;
-  min-height: 0;
+  min-height: 14px;
   margin-top: 4px;
   overflow: visible;
   pointer-events: none;
