@@ -57,7 +57,7 @@ body {
   place-items: center;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 60% 55% at 50% 30%, rgba(70, 30, 42, 0.28), transparent 65%),
+    radial-gradient(ellipse 60% 55% at 50% 30%, rgba(var(--accent-rgb), 0.22), transparent 65%),
     #030407;
   color: var(--text);
   font-family: var(--font-ui);
@@ -89,7 +89,7 @@ small { font-size: inherit; }
   isolation: isolate;
   border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.085);
-  background: linear-gradient(155deg, #0d0f15 0%, #07090d 52%, #0c090d 100%);
+  background: linear-gradient(155deg, #0d0f15 0%, #07090d 52%, color-mix(in srgb, var(--accent) 9%, #07090d) 100%);
   box-shadow:
     0 50px 130px rgba(0, 0, 0, 0.72),
     0 12px 34px rgba(0, 0, 0, 0.55),

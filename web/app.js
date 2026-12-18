@@ -10,7 +10,7 @@
     return;
   }
   const I18N = window.HudI18n || null;
-  const APP_VERSION = "4.3.0";
+  const APP_VERSION = "4.4.0";
   const RELEASES_URL = "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
 
   const $ = function (id) { return document.getElementById(id); };
@@ -240,8 +240,27 @@
     });
   }
 
+  /* Follows the graphics card maker while autoTheme is on and no game profile
+     is active. A manual palette or custom colour turns autoTheme off. */
+  function activeGpuTheme() {
+    if (IS_OVERLAY || !state.autoTheme || activeProfileId) return null;
+    if (!stats || stats.source === "UNAVAILABLE") return null;
+    return H.gpuThemeFor(stats.gpu_name);
+  }
+
+  function applyGpuTheme() {
+    const theme = activeGpuTheme();
+    if (!theme) return;
+    if (state.accent === theme.accent && state.second === theme.second) return;
+    state.accent = theme.accent;
+    state.second = theme.second;
+    persist();
+  }
+
   function displayAccent() {
-    return state.reactive ? H.accentFor(state.accent, heatNow) : state.accent;
+    const theme = activeGpuTheme();
+    if (!state.reactive) return state.accent;
+    return H.accentFor(state.accent, heatNow, theme ? theme.hot : "#ff2d1f");
   }
 
   function applyRootAccent(accent) {
@@ -768,7 +787,10 @@
     setText($("layoutHint"), currentPreset + " · " + count + " " + (count === 1 ? t("studio.rowOne") : t("studio.rowMany")));
     setText($("readingCount"), t("studio.readingCount", { n: count }));
     setText($("skinHint"), nameOf(H.SKINS, state.skin));
-    const paletteName = activePalette ? nameOf(H.PALETTES, activePalette) : t("preset.custom");
+    const gpuTheme = activeGpuTheme();
+    const paletteName = activePalette
+      ? nameOf(H.PALETTES, activePalette)
+      : (gpuTheme && gpuTheme.accent.toLowerCase() === state.accent.toLowerCase() ? gpuTheme.name : t("preset.custom"));
     setText($("paletteHint"), paletteName);
     setText($("canvasPresetLabel"), currentPreset);
     setText($("canvasCornerLabel"), cornerName(state.corner));
@@ -973,6 +995,7 @@
   }
 
   function refreshLook() {
+    applyGpuTheme();
     const accent = displayAccent();
     applyRootAccent(accent);
     applyRootSecond();
@@ -1020,7 +1043,7 @@
 
   function resetLook() {
     const base = H.defaultSettings();
-    ["show", "preset", "corner", "skin", "accent", "second", "chart", "opacity", "scale", "blur", "reactive"].forEach(function (key) {
+    ["show", "preset", "corner", "skin", "accent", "second", "autoTheme", "chart", "opacity", "scale", "blur", "reactive"].forEach(function (key) {
       state[key] = key === "show" ? Object.assign({}, base.show) : base[key];
     });
     syncFpsWanted();
@@ -1716,6 +1739,7 @@
       if (!palette) return;
       state.accent = palette.accent;
       state.second = palette.second;
+      state.autoTheme = false;
       changeLook();
     });
     $("chartControl").addEventListener("click", function (event) {
@@ -1732,11 +1756,13 @@
     $("accentPicker").addEventListener("input", function (event) {
       if (!H.isHex(event.target.value)) return;
       state.accent = event.target.value;
+      state.autoTheme = false;
       changeLook();
     });
     $("secondPicker").addEventListener("input", function (event) {
       if (!H.isHex(event.target.value)) return;
       state.second = event.target.value;
+      state.autoTheme = false;
       changeLook();
     });
     $("scaleRange").addEventListener("input", function (event) {

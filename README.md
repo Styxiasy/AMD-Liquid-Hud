@@ -2,13 +2,19 @@
 
 A fast, quiet performance layer for Windows. It shows what your GPU and CPU are doing in a glass control center and in a slim strip that sits over your game.
 
-Version 4.3 gives the app its new name, Liquid HUD. Version 4.2 added NVIDIA support: the app reads GPU temperature, power, fan RPM and clocks from NVIDIA cards through NVML, the library that comes with the NVIDIA driver, while AMD cards keep using ADLX. The Windows sensor backend (PDH performance counters, ADLX, NVML, PawnIO CPU temperature and an ETW frame counter) adds no services or drivers.
+Version 4.4 adds graphics card themes: NVIDIA cards get a bright green theme and AMD cards get a bright red theme. Version 4.3 gave the app its new name, Liquid HUD. Version 4.2 added NVIDIA support: the app reads GPU temperature, power, fan RPM and clocks from NVIDIA cards through NVML, the library that comes with the NVIDIA driver, while AMD cards keep using ADLX. The Windows sensor backend (PDH performance counters, ADLX, NVML, PawnIO CPU temperature and an ETW frame counter) adds no services or drivers.
 
 <p align="center">
   <img src="docs/new-dashboard.png" width="900" alt="The Liquid HUD dashboard: live FPS, GPU temperature, GPU power, six telemetry tiles, overlay preview, quick layouts and hardware summary">
 </p>
 
-## What is new in 4.3
+## What is new in 4.4
+
+- **Brand themes.** The app reads the graphics card name and picks a matching theme. NVIDIA cards get a bright green theme; AMD cards get a bright red theme.
+- **Whole look follows.** The accent, partner colour, glow and backdrop use the same theme in the dashboard, the overlay and the preview.
+- **Your choice stays.** Pick a palette or custom colour in Overlay studio to keep your own colours. Reset look returns to the graphics card theme.
+
+## What was new in 4.3
 
 - **New name.** The app is now called Liquid HUD. The window title, installer, shortcuts and interface use the new name.
 - **Existing data stays.** Settings, profiles and logs are kept. The data folder, the bundle identifier and the GitHub address stay on the old internal names so an update keeps your data.

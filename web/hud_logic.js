@@ -95,6 +95,13 @@
     { id: "mono", name: "Mono", accent: "#f4f6fb", second: "#8b93a7" }
   ];
 
+  /* Themes that follow the graphics card maker. accentFor moves the accent
+     toward "hot" as load and heat rise, so each brand keeps its own hue. */
+  const GPU_THEMES = {
+    nvidia: { id: "nvidia", name: "NVIDIA Green", accent: "#76b900", second: "#b6ff3c", hot: "#d4ff00" },
+    amd: { id: "amd", name: "AMD Red", accent: "#ff3b30", second: "#ff8a5c", hot: "#ff2d1f" }
+  };
+
   const CORNERS = [
     { id: "top-left", name: "Top left" },
     { id: "top-right", name: "Top right" },
@@ -141,6 +148,7 @@
       skin: "liquid",
       accent: "#ff4d5a",
       second: "#ff8a5c",
+      autoTheme: true,
       chart: "line",
       opacity: OPACITY_DEFAULT,
       scale: SCALE_DEFAULT,
@@ -218,9 +226,31 @@
     return weight === 0 ? 0 : clamp(total / weight, 0, 1);
   }
 
-  function accentFor(accent, amount) {
+  function accentFor(accent, amount, hot) {
     const cool = isHex(accent) ? accent : "#ff4d5a";
-    return mix(cool, "#ff2d1f", clamp(amount, 0, 1) * 0.72);
+    const warm = isHex(hot) ? hot : "#ff2d1f";
+    return mix(cool, warm, clamp(amount, 0, 1) * 0.72);
+  }
+
+  /* Reads the graphics card maker from the adapter name, with the same rules
+     as the Windows sensor backend. Returns "" when the maker is unknown. */
+  function gpuVendorFor(name) {
+    const lower = String(name == null ? "" : name).toLowerCase();
+    if (lower.indexOf("nvidia") !== -1 || lower.indexOf("geforce") !== -1 ||
+        lower.indexOf("quadro") !== -1 || lower.indexOf("rtx") !== -1 ||
+        lower.indexOf("gtx") !== -1 || lower.indexOf("titan") !== -1) return "nvidia";
+    if (lower.indexOf("amd") !== -1 || lower.indexOf("radeon") !== -1 ||
+        lower.indexOf("ati ") !== -1) return "amd";
+    if (lower.indexOf("intel") !== -1 || lower.indexOf("iris") !== -1 ||
+        lower.indexOf("uhd") !== -1) return "intel";
+    return "";
+  }
+
+  /* Returns the matching brand theme, or null for cards without one. */
+  function gpuThemeFor(name) {
+    const theme = GPU_THEMES[gpuVendorFor(name)];
+    if (!theme) return null;
+    return { id: theme.id, name: theme.name, accent: theme.accent, second: theme.second, hot: theme.hot };
   }
 
   function themeFromPair(first, second) {
@@ -552,6 +582,7 @@
     out.skin = pick(saved.skin, SKINS.map(function (s) { return s.id; }), base.skin);
     out.accent = isHex(saved.accent) ? saved.accent : (isHex(saved.customAccent) ? saved.customAccent : base.accent);
     out.second = isHex(saved.second) ? saved.second : (isHex(saved.customSecond) ? saved.customSecond : base.second);
+    out.autoTheme = saved.autoTheme !== false;
     out.chart = pick(saved.chart, CHART_MODES.map(function (c) { return c.id; }), base.chart);
     out.opacity = Math.round(number(saved.opacity, OPACITY_MIN, OPACITY_MAX, base.opacity));
     out.scale = clampScale(typeof saved.scale === "number" ? saved.scale : undefined, base.scale);
@@ -745,6 +776,9 @@
     mix: mix,
     heat: heat,
     accentFor: accentFor,
+    gpuVendorFor: gpuVendorFor,
+    gpuThemeFor: gpuThemeFor,
+    GPU_THEMES: GPU_THEMES,
     themeFromPair: themeFromPair,
     clampScale: clampScale,
     sizePreset: sizePreset,

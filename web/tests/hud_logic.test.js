@@ -59,6 +59,35 @@ test("the accent stays exact at rest, moves toward hot at load, and is clamped",
   assert.ok(H.hexToRgb(H.accentFor("#18dcff", 1))[0] > H.hexToRgb("#18dcff")[0]);
 });
 
+test("the look follows the graphics card maker: green for NVIDIA, red for AMD", () => {
+  const nvidia = H.gpuThemeFor("NVIDIA GeForce RTX 4070");
+  assert.equal(nvidia.id, "nvidia");
+  const green = H.hexToRgb(nvidia.accent);
+  assert.ok(green[1] > green[0] && green[1] > green[2], "NVIDIA accent is not green");
+  const amd = H.gpuThemeFor("AMD Radeon RX 7900 XTX");
+  assert.equal(amd.id, "amd");
+  const red = H.hexToRgb(amd.accent);
+  assert.ok(red[0] > red[1] && red[0] > red[2], "AMD accent is not red");
+  assert.ok(H.gpuThemeFor("NVIDIA GeForce GTX 1660"));
+  assert.ok(H.gpuThemeFor("Radeon RX 7800 XT"));
+  assert.equal(H.gpuThemeFor("Intel(R) Iris(R) Xe Graphics"), null);
+  assert.equal(H.gpuThemeFor("Unknown GPU"), null);
+  assert.equal(H.gpuThemeFor(null), null);
+});
+
+test("reactive heat keeps the brand hue when a hot colour is given", () => {
+  const hot = H.accentFor(H.GPU_THEMES.nvidia.accent, 1, H.GPU_THEMES.nvidia.hot);
+  const rgb = H.hexToRgb(hot);
+  assert.ok(rgb[1] > rgb[0] && rgb[1] > rgb[2], "NVIDIA reactive accent left the green range");
+  assert.equal(H.accentFor("#18dcff", 1), H.accentFor("#18dcff", 1, "#ff2d1f"));
+});
+
+test("auto theme is on by default and a saved off choice is kept", () => {
+  assert.equal(H.defaultSettings().autoTheme, true);
+  assert.equal(H.sanitizeSettings({}).autoTheme, true);
+  assert.equal(H.sanitizeSettings({ autoTheme: false }).autoTheme, false);
+});
+
 test("a bad colour falls back instead of breaking a theme", () => {
   const theme = H.themeFromPair("not-a-colour", "#00ff00");
   assert.equal(theme.accent, "#ff4d5a");
