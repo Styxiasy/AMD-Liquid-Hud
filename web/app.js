@@ -75,6 +75,9 @@
   let fitRaf = 0;
   let overlayPushTimer = null;
   let toastTimer = null;
+  let viewLeaveTimer = null;
+  let seenProfiles = {};
+  let lastRenderedActive = null;
   let resetArmed = false;
   let resetTimer = null;
   let hotkeyCapture = false;
@@ -156,6 +159,29 @@
     node.classList.add("is-visible");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { node.classList.remove("is-visible"); }, 3100);
+  }
+
+  /* ------------------------------ motion --------------------------------- */
+
+  const reduceQuery = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
+  function motionEnabled() {
+    return !(state.reduceMotion === true || (reduceQuery && reduceQuery.matches));
+  }
+
+  function motionMs(name, fallback) {
+    if (!motionEnabled()) return 0;
+    const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const value = parseFloat(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return raw.indexOf("ms") !== -1 ? value : value * 1000;
+  }
+
+  function motionEase(fallback) {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue("--ease").trim();
+    return raw || fallback;
   }
 
   /* --------------------------- accent and theme -------------------------- */
@@ -240,7 +266,7 @@
         bar: row.querySelector(".srow-bar i")
       };
     });
-    return { slot: slot, strip: strip, rows: rows, maxRows: maxRows || 0 };
+    return { slot: slot, strip: strip, rows: rows, maxRows: maxRows || 0, corner: null };
   }
 
   function visibleKeys(show, maxRows) {
@@ -259,9 +285,31 @@
     return [miniMount, canvasMount, overlayMount];
   }
 
+  function animateSlotCorner(mount, fromX, fromY) {
+    const slot = mount.slot;
+    if (!slot.classList.contains("strip-slot") || typeof slot.animate !== "function") return;
+    const ms = motionMs("--dur-med", 280);
+    const dx = fromX - slot.offsetLeft;
+    const dy = fromY - slot.offsetTop;
+    if (ms <= 0 || (!dx && !dy)) return;
+    slot.getAnimations().forEach(function (animation) { animation.cancel(); });
+    slot.animate(
+      [
+        { transform: "translate3d(" + dx + "px, " + dy + "px, 0)" },
+        { transform: "translate3d(0, 0, 0)" }
+      ],
+      { duration: ms, easing: motionEase("cubic-bezier(0.22, 1, 0.36, 1)") }
+    );
+  }
+
   function applyStripLook(mount, accent) {
     if (!mount) return;
     const strip = mount.strip;
+    const slot = mount.slot;
+    const prevCorner = mount.corner;
+    const cornerMoved = prevCorner !== null && prevCorner !== state.corner;
+    const fromX = cornerMoved ? slot.offsetLeft : 0;
+    const fromY = cornerMoved ? slot.offsetTop : 0;
     setData(strip, "skin", state.skin);
     setData(strip, "chart", state.chart);
     const noBlur = state.blur === false;
@@ -271,7 +319,7 @@
     setVar(strip, "--accent-rgb", H.rgbString(accent));
     setVar(strip, "--second", state.second);
     setVar(strip, "--second-rgb", H.rgbString(state.second));
-    setData(mount.slot, "corner", state.corner);
+    setData(slot, "corner", state.corner);
 
     const zoom = String(state.scale / 100);
     if (strip.__zoom !== zoom) {
@@ -284,6 +332,8 @@
       const hidden = shown.indexOf(key) === -1;
       if (mount.rows[key].el.hidden !== hidden) mount.rows[key].el.hidden = hidden;
     });
+    if (cornerMoved) animateSlotCorner(mount, fromX, fromY);
+    mount.corner = state.corner;
   }
 
   function updateStripValues() {
@@ -725,11 +775,17 @@
     if (!grid) return;
     if (!state.profiles.length) {
       grid.innerHTML = '<div class="card" style="grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px">No profiles yet. Save the current look for a game below.</div>';
+      seenProfiles = {};
+      lastRenderedActive = activeProfileId;
+      updateActiveChip();
       return;
     }
+    const entering = {};
+    state.profiles.forEach(function (p) { if (!seenProfiles[p.id]) entering[p.id] = true; });
+    const activeChanged = activeProfileId !== lastRenderedActive;
     grid.innerHTML = state.profiles.map(function (p) {
       const active = activeProfileId === p.id;
-      return '<article class="card profile-card' + (active ? " is-active" : "") + '" data-profile="' + esc(p.id) + '" style="--p1:' + p.accent + ';--p2:' + p.second + '">' +
+      return '<article class="card profile-card' + (active ? " is-active" : "") + (entering[p.id] ? " is-new" : "") + (active && activeChanged ? " is-activated" : "") + '" data-profile="' + esc(p.id) + '" style="--p1:' + p.accent + ';--p2:' + p.second + '">' +
         '<div class="profile-art">' +
           '<span class="profile-tag">' + esc(p.tag) + '</span>' +
           (active
@@ -748,6 +804,10 @@
         '</div>' +
       '</article>';
     }).join("");
+    const current = {};
+    state.profiles.forEach(function (p) { current[p.id] = true; });
+    seenProfiles = current;
+    lastRenderedActive = activeProfileId;
     updateActiveChip();
   }
 
@@ -1203,12 +1263,35 @@
 
   function switchTab(tab, initial) {
     if (IS_OVERLAY || !H.TABS.includes(tab)) return;
+    if (tab === activeTab && !initial) return;
     activeTab = tab;
     state.tab = tab;
+    clearTimeout(viewLeaveTimer);
+    viewLeaveTimer = null;
+    const leaveMs = initial ? 0 : motionMs("--dur-fast", 150);
     const views = document.querySelectorAll(".view");
+    let hasLeaving = false;
     for (let i = 0; i < views.length; i++) {
-      const active = views[i].dataset.view === tab;
-      views[i].classList.toggle("is-active", active);
+      const view = views[i];
+      const wasActive = view.classList.contains("is-active");
+      const next = view.dataset.view === tab;
+      view.classList.remove("is-leaving");
+      if (next) {
+        view.classList.add("is-active");
+      } else {
+        view.classList.remove("is-active");
+        if (wasActive && leaveMs > 0) {
+          view.classList.add("is-leaving");
+          hasLeaving = true;
+        }
+      }
+    }
+    if (hasLeaving) {
+      viewLeaveTimer = setTimeout(function () {
+        viewLeaveTimer = null;
+        const leaving = document.querySelectorAll(".view.is-leaving");
+        for (let i = 0; i < leaving.length; i++) leaving[i].classList.remove("is-leaving");
+      }, leaveMs + 20);
     }
     const tabs = document.querySelectorAll(".tab");
     for (let i = 0; i < tabs.length; i++) {
@@ -1326,7 +1409,17 @@
       const apply = event.target.closest("[data-apply]");
       if (apply) { applyProfile(apply.dataset.apply, false); return; }
       const remove = event.target.closest("[data-delete]");
-      if (remove) deleteProfile(remove.dataset.delete);
+      if (remove) {
+        const id = remove.dataset.delete;
+        const card = remove.closest(".profile-card");
+        const wait = motionMs("--dur-fast", 150);
+        if (card && wait > 0 && !card.classList.contains("is-leaving")) {
+          card.classList.add("is-leaving");
+          setTimeout(function () { deleteProfile(id); }, wait + 20);
+        } else {
+          deleteProfile(id);
+        }
+      }
     });
     $("profileForm").addEventListener("submit", function (event) {
       event.preventDefault();
