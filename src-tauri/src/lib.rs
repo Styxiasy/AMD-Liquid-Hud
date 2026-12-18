@@ -260,6 +260,110 @@ fn overlay_visible() -> bool {
     shell::overlay_shown()
 }
 
+/// Toggles the in-game strip from the first-run guide's test button.
+#[tauri::command]
+fn toggle_overlay(app: tauri::AppHandle) -> bool {
+    shell::hotkey(&app);
+    true
+}
+
+/// Opens the releases page in the default browser. Only the project's own
+/// releases URL is accepted, so the page cannot turn this into a general
+/// launcher for any address.
+#[tauri::command]
+fn open_url(url: String) -> Result<bool, String> {
+    if !url.starts_with("https://github.com/Styxiasy/AMD-Liquid-HUD/releases") {
+        return Err("Only the release page can be opened.".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use windows::core::PCWSTR;
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+        let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(target.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result.0 as isize > 32 {
+            Ok(true)
+        } else {
+            Err("Windows could not open the browser.".to_string())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = url;
+        Err("Opening a browser link is a Windows feature.".to_string())
+    }
+}
+
+/// Plain-text diagnostics for the System page's copy button. App version,
+/// which readings have a value, and the sizes of the log files under
+/// %LOCALAPPDATA%\AMDLiquidHUD. No user name, paths or readings are included.
+#[tauri::command]
+fn diagnostics_info() -> String {
+    let reading = |ok: bool| if ok { "reading" } else { "no reading" };
+    let mut lines: Vec<String> = Vec::new();
+    lines.push(format!("Native build: {}", env!("CARGO_PKG_VERSION")));
+    lines.push("Sensor status:".to_string());
+    lines.push(format!(
+        "  ADLX (GPU temperature, power, fan): {}",
+        reading(adlx::latest().is_some())
+    ));
+    lines.push(format!(
+        "  CPU temperature (PawnIO): {}",
+        reading(cputemp::latest().is_some())
+    ));
+    lines.push(format!(
+        "  FPS (ETW frame counter): {}",
+        reading(fps::latest().is_some())
+    ));
+    lines.push("Log files:".to_string());
+    let mut found = 0usize;
+    if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+        let dir = std::path::PathBuf::from(base).join("AMDLiquidHUD");
+        for folder in [dir.clone(), dir.join("logs")] {
+            let in_logs = folder != dir;
+            if let Ok(entries) = std::fs::read_dir(&folder) {
+                let mut entries: Vec<_> = entries.flatten().collect();
+                entries.sort_by_key(|entry| entry.file_name());
+                for entry in entries {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
+                    if in_logs {
+                        let csv = path
+                            .extension()
+                            .map(|ext| ext.to_string_lossy().as_ref() == "csv")
+                            .unwrap_or(false);
+                        if !csv {
+                            continue;
+                        }
+                    }
+                    let size = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    let shown = if in_logs { format!("logs/{name}") } else { name };
+                    lines.push(format!("  {shown}: {size} bytes"));
+                    found += 1;
+                }
+            }
+        }
+    }
+    if found == 0 {
+        lines.push("  none yet".to_string());
+    }
+    lines.join("\n")
+}
+
 /// Sizes the window to the panel the interface is showing, and in the game
 /// overlay layout pins it against the chosen screen edge. The interface hides
 /// its DEMO/USER-MODE badge below a 470 px viewport, so the window never goes
@@ -425,7 +529,10 @@ pub fn run() {
             sync_settings,
             set_game_switch,
             set_fps_wanted,
-            overlay_visible
+            overlay_visible,
+            toggle_overlay,
+            open_url,
+            diagnostics_info
         ])
         .setup(|app| {
             let handle = app.handle().clone();

@@ -116,6 +116,7 @@
   ];
 
   const TABS = ["dashboard", "overlay", "profiles", "system"];
+  const LANGUAGES = ["en", "ar"];
   const EXE_PATTERN = /^[a-z0-9][a-z0-9._ -]{0,63}\.exe$/i;
   const DEFAULT_HOTKEY = { code: "F9", label: "F9", vk: 0x78, ctrl: false, alt: false, shift: false };
 
@@ -152,6 +153,9 @@
       startWithWindows: false,
       reduceMotion: false,
       autoProfiles: true,
+      onboarded: false,
+      clickThroughHint: false,
+      lang: "en",
       hotkey: { code: "F9", label: "F9", vk: 0x78, ctrl: false, alt: false, shift: false },
       profiles: defaultProfiles()
     };
@@ -560,11 +564,136 @@
     out.startWithWindows = saved.startWithWindows === true;
     out.reduceMotion = saved.reduceMotion === true;
     out.autoProfiles = saved.autoProfiles !== false;
+    out.onboarded = saved.onboarded === true;
+    out.clickThroughHint = saved.clickThroughHint === true;
+    out.lang = pick(saved.lang, LANGUAGES, base.lang);
     out.hotkey = sanitizeHotkey(saved.hotkey);
     if (saved.profiles !== undefined) out.profiles = sanitizeProfiles(saved.profiles);
     else out.profiles = base.profiles;
 
     return out;
+  }
+
+  /* ------------------------- updates, data, checks ------------------------ */
+
+  function compareVersions(a, b) {
+    const parse = function (value) {
+      return String(value == null ? "" : value).replace(/^v/i, "").split(/[.\-+]/).map(function (part) {
+        const number = parseInt(part, 10);
+        return Number.isFinite(number) ? number : 0;
+      });
+    };
+    const left = parse(a);
+    const right = parse(b);
+    const length = Math.max(left.length, right.length, 3);
+    for (let i = 0; i < length; i++) {
+      const x = left[i] || 0;
+      const y = right[i] || 0;
+      if (x > y) return 1;
+      if (x < y) return -1;
+    }
+    return 0;
+  }
+
+  /* Reads the GitHub release reply without trusting it. Anything unexpected
+     becomes a plain "no update found" answer, never a crash. */
+  function updateFromRelease(currentVersion, release) {
+    const current = String(currentVersion || "0.0.0");
+    const tag = release && typeof release.tag_name === "string" ? release.tag_name.trim() : "";
+    const url = release && typeof release.html_url === "string" ? release.html_url.trim() : "";
+    if (!tag) return { latest: "", url: "", newer: false, checked: true };
+    const latest = tag.replace(/^v/i, "");
+    const newer = compareVersions(latest, current) > 0;
+    const safeUrl = /^https:\/\/github\.com\/Styxiasy\/AMD-Liquid-HUD\/releases\//i.test(url) ? url : "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
+    return { latest: latest, url: safeUrl, newer: newer, checked: true };
+  }
+
+  function historyCapacityFor(ms) {
+    const rate = typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms : 500;
+    return clamp(Math.round(60000 / rate), 24, 240);
+  }
+
+  function findProfileByExe(profiles, exe) {
+    if (!Array.isArray(profiles) || typeof exe !== "string") return null;
+    const wanted = exe.trim().toLowerCase();
+    if (!wanted) return null;
+    for (let i = 0; i < profiles.length; i++) {
+      if (profiles[i] && profiles[i].exe === wanted) return profiles[i];
+    }
+    return null;
+  }
+
+  function exportSettings(settings, now) {
+    const stamp = typeof now === "string" && now ? now : new Date().toISOString();
+    return JSON.stringify({
+      app: "AMD Liquid HUD",
+      format: 1,
+      exportedAt: stamp,
+      settings: sanitizeSettings(settings)
+    }, null, 2);
+  }
+
+  function importSettings(text) {
+    let raw;
+    try {
+      raw = JSON.parse(String(text == null ? "" : text));
+    } catch (error) {
+      return { ok: false, error: "invalid-json" };
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: "invalid-shape" };
+    const source = raw.settings && typeof raw.settings === "object" && !Array.isArray(raw.settings) ? raw.settings : raw;
+    if (typeof source !== "object" || Array.isArray(source)) return { ok: false, error: "invalid-shape" };
+    return { ok: true, settings: sanitizeSettings(source) };
+  }
+
+  function buildDiagnostics(info) {
+    const data = info && typeof info === "object" ? info : {};
+    const lines = [];
+    lines.push("AMD Liquid HUD diagnostics");
+    lines.push("App version: " + (data.appVersion || "unknown"));
+    lines.push("Platform: " + (data.platform || "unknown"));
+    lines.push("Language: " + (data.language || "en"));
+    lines.push("Reading source: " + (data.source || "unknown"));
+    lines.push("GPU: " + (data.gpu || "unknown"));
+    lines.push("CPU: " + (data.cpu || "unknown"));
+    if (Array.isArray(data.sensors) && data.sensors.length) {
+      lines.push("Sensors:");
+      data.sensors.forEach(function (sensor) {
+        lines.push("  " + (sensor.name || "sensor") + ": " + (sensor.status || "unknown"));
+      });
+    }
+    if (Array.isArray(data.logs) && data.logs.length) {
+      lines.push("Log files:");
+      data.logs.forEach(function (log) {
+        lines.push("  " + (log.name || "log") + ": " + (log.size || "0 B"));
+      });
+    } else {
+      lines.push("Log files: none yet");
+    }
+    if (data.settings && typeof data.settings === "object") {
+      const s = data.settings;
+      lines.push("Settings: scale " + s.scale + "%, opacity " + s.opacity + "%, poll " + s.pollInterval + " ms, profiles " + (s.profileCount || 0));
+    }
+    lines.push("No personal data is included.");
+    return lines.join("\n");
+  }
+
+  function channelLuminance(value) {
+    const c = clamp(value, 0, 255) / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
+  function relativeLuminance(hex) {
+    const rgb = hexToRgb(hex);
+    return 0.2126 * channelLuminance(rgb[0]) + 0.7152 * channelLuminance(rgb[1]) + 0.0722 * channelLuminance(rgb[2]);
+  }
+
+  function contrastRatio(first, second) {
+    const a = relativeLuminance(first);
+    const b = relativeLuminance(second);
+    const light = Math.max(a, b);
+    const dark = Math.min(a, b);
+    return (light + 0.05) / (dark + 0.05);
   }
 
   function lookForOverlay(settings) {
@@ -603,6 +732,7 @@
     CHART_MODES: CHART_MODES,
     POLL_RATES: POLL_RATES,
     TABS: TABS,
+    LANGUAGES: LANGUAGES,
     DEFAULT_HOTKEY: DEFAULT_HOTKEY,
     defaultSettings: defaultSettings,
     defaultProfiles: defaultProfiles,
@@ -631,6 +761,15 @@
     matchedPreset: matchedPreset,
     sanitizeSettings: sanitizeSettings,
     sanitizeProfiles: sanitizeProfiles,
+    compareVersions: compareVersions,
+    updateFromRelease: updateFromRelease,
+    historyCapacityFor: historyCapacityFor,
+    findProfileByExe: findProfileByExe,
+    exportSettings: exportSettings,
+    importSettings: importSettings,
+    buildDiagnostics: buildDiagnostics,
+    relativeLuminance: relativeLuminance,
+    contrastRatio: contrastRatio,
     lookForOverlay: lookForOverlay
   };
 

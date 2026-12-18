@@ -1,7 +1,10 @@
 /* Pure logic tests. Run with: npm test */
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const H = require("../hud_logic.js");
+const I18N = require("../i18n.js");
 
 test("a missing sample breaks the line instead of drawing through it", () => {
   const geometry = H.sparkGeometry([40, 42, null, 60, 62], 5);
@@ -151,4 +154,160 @@ test("missing hardware fields normalize to null, not zero", () => {
   assert.equal(stats.gpu_name, "AMD GPU");
   assert.equal(stats.ram_used, null);
   assert.equal(H.metricTone("gpuTemp", null, stats), "off");
+});
+
+test("version comparison orders releases and handles v prefixes", () => {
+  assert.equal(H.compareVersions("4.1.0", "4.0.1"), 1);
+  assert.equal(H.compareVersions("v4.1.0", "4.1.0"), 0);
+  assert.equal(H.compareVersions("4.0.10", "4.0.9"), 1);
+  assert.equal(H.compareVersions("4.0.1", "4.1.0"), -1);
+  assert.equal(H.compareVersions("4.1", "4.1.0"), 0);
+});
+
+test("the update check trusts only GitHub release links and flags newer tags", () => {
+  const newer = H.updateFromRelease("4.1.0", { tag_name: "v4.2.0", html_url: "https://github.com/Styxiasy/AMD-Liquid-HUD/releases/tag/v4.2.0" });
+  assert.equal(newer.newer, true);
+  assert.equal(newer.latest, "4.2.0");
+  assert.match(newer.url, /releases\/tag\/v4\.2\.0$/);
+  const current = H.updateFromRelease("4.1.0", { tag_name: "v4.1.0", html_url: "https://evil.example/x" });
+  assert.equal(current.newer, false);
+  assert.equal(current.url, "https://github.com/Styxiasy/AMD-Liquid-HUD/releases");
+  const broken = H.updateFromRelease("4.1.0", null);
+  assert.equal(broken.newer, false);
+  assert.equal(broken.checked, true);
+});
+
+test("the poll schedule gives more history at slower rates and a bounded capacity", () => {
+  assert.equal(H.historyCapacityFor(250), 240);
+  assert.equal(H.historyCapacityFor(500), 120);
+  assert.equal(H.historyCapacityFor(1000), 60);
+  assert.equal(H.historyCapacityFor(2000), 30);
+  assert.equal(H.historyCapacityFor("bad"), 120);
+  assert.equal(H.historyCapacityFor(10), 240);
+});
+
+test("profile matching uses the executable name only and ignores case", () => {
+  const profiles = H.defaultProfiles();
+  assert.equal(H.findProfileByExe(profiles, "CS2.EXE").id, "cs2");
+  assert.equal(H.findProfileByExe(profiles, "  valorant-win64-shipping.exe ").id, "valorant");
+  assert.equal(H.findProfileByExe(profiles, "unknown.exe"), null);
+  assert.equal(H.findProfileByExe(profiles, ""), null);
+  assert.equal(H.findProfileByExe(null, "cs2.exe"), null);
+});
+
+test("settings export and import round-trip through the repair step", () => {
+  const source = H.defaultSettings();
+  source.scale = 130;
+  source.lang = "ar";
+  source.profiles = [{ id: "p1", name: "Test", exe: "test.exe", accent: "#112233", second: "#445566", skin: "carbon", preset: "minimal", corner: "bottom-left", chart: "bar" }];
+  const text = H.exportSettings(source, "2026-12-18T00:00:00.000Z");
+  const payload = JSON.parse(text);
+  assert.equal(payload.app, "AMD Liquid HUD");
+  assert.equal(payload.exportedAt, "2026-12-18T00:00:00.000Z");
+  assert.equal(payload.settings.scale, 130);
+  const imported = H.importSettings(text);
+  assert.equal(imported.ok, true);
+  assert.equal(imported.settings.scale, 130);
+  assert.equal(imported.settings.lang, "ar");
+  assert.equal(imported.settings.profiles[0].exe, "test.exe");
+  const repaired = H.importSettings(JSON.stringify({ scale: 9999, lang: "xx", profiles: [{ exe: "Bad/Path.exe" }] }));
+  assert.equal(repaired.ok, true);
+  assert.equal(repaired.settings.scale, H.SCALE_MAX);
+  assert.equal(repaired.settings.lang, "en");
+  assert.equal(repaired.settings.profiles.length, 0);
+  assert.equal(H.importSettings("not json").ok, false);
+  assert.equal(H.importSettings("[]").ok, false);
+});
+
+test("diagnostics text lists the useful facts and claims no personal data", () => {
+  const text = H.buildDiagnostics({
+    appVersion: "4.1.0",
+    platform: "Windows 11",
+    language: "en",
+    source: "LIVE",
+    gpu: "Radeon RX 7900 XTX",
+    cpu: "Ryzen 7 7800X3D",
+    sensors: [{ name: "ADLX", status: "reading" }, { name: "PawnIO", status: "no reading" }],
+    logs: [{ name: "adlx.log", size: "1.2 KB" }],
+    settings: { scale: 100, opacity: 84, pollInterval: 500, profileCount: 6 }
+  });
+  assert.match(text, /App version: 4\.1\.0/);
+  assert.match(text, /GPU: Radeon RX 7900 XTX/);
+  assert.match(text, /ADLX: reading/);
+  assert.match(text, /adlx\.log: 1\.2 KB/);
+  assert.match(text, /profiles 6/);
+  assert.match(text, /No personal data/);
+  assert.match(H.buildDiagnostics(null), /Log files: none yet/);
+});
+
+test("muted text on every strip finish keeps a readable contrast", () => {
+  const finishes = [
+    ["liquid", "#9ba3b3", "#0a0c12"],
+    ["terminal", "#9ab5a0", "#040705"],
+    ["blueprint", "#86b4d8", "#051627"],
+    ["capsule", "#9ba3b3", "#0f1118"],
+    ["brutal", "#3e3e3d", "#efebe1"],
+    ["carbon", "#a7afbf", "#0b0d11"]
+  ];
+  finishes.forEach(([name, fg, bg]) => {
+    assert.ok(H.contrastRatio(fg, bg) >= 4.5, name + " muted text contrast is " + H.contrastRatio(fg, bg).toFixed(2));
+  });
+  assert.ok(H.contrastRatio("#ffffff", "#000000") > 20);
+});
+
+test("both languages define the same keys and the Arabic text is filled in", () => {
+  const en = Object.keys(I18N.STRINGS.en).sort();
+  const ar = Object.keys(I18N.STRINGS.ar).sort();
+  assert.deepEqual(ar, en);
+  en.forEach(key => {
+    assert.ok(String(I18N.STRINGS.en[key]).trim().length > 0, "empty English string: " + key);
+    assert.ok(String(I18N.STRINGS.ar[key]).trim().length > 0, "empty Arabic string: " + key);
+  });
+  assert.equal(I18N.t("en", "studio.rows", { n: 7, scale: 100 }), "7 rows · 100%");
+  assert.equal(I18N.t("ar", "update.available", { version: "4.2.0" }), "الإصدار 4.2.0 متاح.");
+  assert.equal(I18N.t("en", "missing.key"), "missing.key");
+  assert.equal(I18N.languageInfo("ar").dir, "rtl");
+  assert.equal(I18N.languageInfo("unknown").id, "en");
+
+  const root = path.resolve(__dirname, "..", "..");
+  const html = fs.readFileSync(path.join(root, "web", "index.html"), "utf8");
+  const app = fs.readFileSync(path.join(root, "web", "app.js"), "utf8");
+  const keys = new Set();
+  const attrPattern = /data-i18n(?:-aria-label|-title|-placeholder)?="([^"]+)"/g;
+  let match;
+  while ((match = attrPattern.exec(html))) keys.add(match[1]);
+  const literalPattern = /\bt\("([a-z][A-Za-z0-9_.-]+)"/g;
+  while ((match = literalPattern.exec(app))) { if (!match[1].endsWith(".")) keys.add(match[1]); }
+  ["corner.", "preset.", "chart.", "metric."].forEach(prefix => {
+    if (app.indexOf('"' + prefix + '"') !== -1) {
+      const ids = prefix === "preset." ? ["minimal", "essential", "full", "custom"]
+        : prefix === "chart." ? H.CHART_MODES.map(c => c.id)
+        : prefix === "corner." ? H.CORNERS.map(c => c.id)
+        : H.METRIC_KEYS;
+      ids.forEach(id => keys.add(prefix + id));
+    }
+  });
+  keys.forEach(key => {
+    assert.ok(Object.prototype.hasOwnProperty.call(I18N.STRINGS.en, key), "missing English string for " + key);
+    assert.ok(Object.prototype.hasOwnProperty.call(I18N.STRINGS.ar, key), "missing Arabic string for " + key);
+  });
+  assert.ok(keys.size > 80, "expected many translated keys, found " + keys.size);
+});
+
+test("the app version is the same in the page, the manifest and the installer config", () => {
+  const root = path.resolve(__dirname, "..", "..");
+  const conf = JSON.parse(fs.readFileSync(path.join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const cargo = fs.readFileSync(path.join(root, "src-tauri", "Cargo.toml"), "utf8");
+  const app = fs.readFileSync(path.join(root, "web", "app.js"), "utf8");
+  const appVersion = (app.match(/const APP_VERSION = "([^"]+)"/) || [])[1];
+  const cargoVersion = (cargo.match(/^version = "([^"]+)"/m) || [])[1];
+  assert.equal(conf.version, pkg.version);
+  assert.equal(conf.version, cargoVersion);
+  assert.equal(conf.version, appVersion);
+  const notes = path.join(root, "docs", "release-notes", "v" + conf.version + ".md");
+  assert.ok(fs.existsSync(notes), "release notes missing: " + notes);
+  fs.readFileSync(notes, "utf8").split("\n").forEach((line, index) => {
+    assert.ok(line.length <= 400, "release note line " + (index + 1) + " is longer than 400 chars");
+  });
 });

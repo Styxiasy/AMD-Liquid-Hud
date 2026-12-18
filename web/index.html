@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body data-layout="corner">
-  <div id="overlay" class="app-shell" aria-label="AMD Liquid HUD control center">
+  <div id="overlay" class="app-shell" role="application" aria-label="AMD Liquid HUD control center" data-i18n-aria-label="app.controls">
     <div class="ambient" aria-hidden="true">
       <span class="ambient-orb orb-a"></span>
       <span class="ambient-orb orb-b"></span>
@@ -23,38 +23,39 @@
           <svg viewBox="0 0 24 24"><path d="M12 2.6c3.9 3.5 6.6 6.6 6.6 10.5A6.6 6.6 0 0 1 12 19.7a6.6 6.6 0 0 1-6.6-6.6c0-3.9 2.7-7 6.6-10.5Z"/><path class="brand-cut" d="M9.2 13.3c.9 1.4 1.7 2.1 2.8 2.6"/></svg>
         </span>
         <span class="brand-text" data-tauri-drag-region>Liquid <b>HUD</b></span>
-        <span class="brand-edition">v4</span>
+        <span class="brand-edition" data-i18n="brand.edition">v4</span>
       </div>
 
-      <nav class="tabs" role="tablist" aria-label="Sections">
-        <button class="tab is-active" type="button" role="tab" aria-selected="true" data-tab="dashboard" id="tabDashboard">
+      <nav class="tabs" role="tablist" aria-label="Sections" data-i18n-aria-label="tabs.label">
+        <button class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="viewDashboard" tabindex="0" data-tab="dashboard" id="tabDashboard">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg>
-          <span>Dashboard</span>
+          <span data-i18n="tab.dashboard">Dashboard</span>
         </button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="overlay" id="tabOverlay">
+        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="viewOverlay" tabindex="-1" data-tab="overlay" id="tabOverlay">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M14 9h4v5h-4z"/></svg>
-          <span>Overlay studio</span>
+          <span data-i18n="tab.overlay">Overlay studio</span>
         </button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="profiles" id="tabProfiles">
+        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="viewProfiles" tabindex="-1" data-tab="profiles" id="tabProfiles">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="4" cy="18" r="1.3"/></svg>
-          <span>Profiles</span>
+          <span data-i18n="tab.profiles">Profiles</span>
         </button>
-        <button class="tab" type="button" role="tab" aria-selected="false" data-tab="system" id="tabSystem">
+        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="viewSystem" tabindex="-1" data-tab="system" id="tabSystem">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14.1 3h-4l-.4 2.6a7 7 0 0 0-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2Z"/></svg>
-          <span>System</span>
+          <span data-i18n="tab.system">System</span>
+          <span class="tab-badge" id="updateBadge" aria-hidden="true" hidden></span>
         </button>
       </nav>
 
       <div class="titlebar-right">
-        <div class="source-pill" id="sourcePill" title="Reading source">
-          <span class="source-dot"></span>
+        <div class="source-pill" id="sourcePill" title="Reading source" data-i18n-title="source.title">
+          <span class="source-dot" aria-hidden="true"></span>
           <span id="sourceText">Demo data</span>
         </div>
         <div class="window-controls">
-          <button class="win-button" id="minimizeButton" type="button" aria-label="Minimize window" title="Minimize">
+          <button class="win-button" id="minimizeButton" type="button" aria-label="Minimize window" title="Minimize" data-i18n-aria-label="window.minimize" data-i18n-title="window.minimize">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>
           </button>
-          <button class="win-button win-close" id="closeButton" type="button" aria-label="Close window" title="Close">
+          <button class="win-button win-close" id="closeButton" type="button" aria-label="Close window" title="Close" data-i18n-aria-label="window.close" data-i18n-title="window.close">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
           </button>
         </div>
@@ -63,12 +64,12 @@
 
     <main class="workspace">
       <!-- ============================ DASHBOARD ============================ -->
-      <section class="view is-active" data-view="dashboard" role="tabpanel" aria-labelledby="tabDashboard">
+      <section class="view is-active" id="viewDashboard" data-view="dashboard" role="tabpanel" aria-labelledby="tabDashboard">
         <div class="dash-main">
           <div class="section-head">
             <div>
-              <h1>Performance</h1>
-              <p>Live telemetry from your machine, at a glance.</p>
+              <h1 data-i18n="dash.performance">Performance</h1>
+              <p data-i18n="dash.subtitle">Live telemetry from your machine, at a glance.</p>
             </div>
             <div class="head-meta">
               <span class="pulse-dot" aria-hidden="true"></span>
@@ -77,9 +78,9 @@
           </div>
 
           <div class="bento-top">
-            <article class="card fps-card" aria-label="Game frames per second">
+            <article class="card fps-card" aria-label="Game frames per second" data-i18n-aria-label="dash.fpsLabel">
               <div class="card-head">
-                <span class="eyebrow">Game FPS</span>
+                <span class="eyebrow" data-i18n="dash.gameFps">Game FPS</span>
                 <span class="status-chip" id="fpsChip"><i></i>In game</span>
               </div>
               <div class="fps-main">
@@ -89,11 +90,11 @@
                 </div>
                 <div class="fps-side">
                   <div class="fps-meta">
-                    <span>Frame time</span>
+                    <span data-i18n="dash.frameTime">Frame time</span>
                     <b id="heroFrameTime">-- ms</b>
                   </div>
                   <div class="fps-meta">
-                    <span>Refresh feel</span>
+                    <span data-i18n="dash.refreshFeel">Refresh feel</span>
                     <b id="heroFeel">Smooth</b>
                   </div>
                 </div>
@@ -104,9 +105,9 @@
               </svg>
             </article>
 
-            <article class="card temp-card" aria-label="GPU temperature">
+            <article class="card temp-card" aria-label="GPU temperature" data-i18n-aria-label="dash.gpuTempLabel">
               <div class="card-head">
-                <span class="eyebrow">GPU Temp</span>
+                <span class="eyebrow" data-i18n="dash.gpuTemp">GPU Temp</span>
                 <span class="mini-tag" id="tempTag">Cool</span>
               </div>
               <div class="temp-body">
@@ -118,11 +119,11 @@
                 </div>
                 <div class="temp-side">
                   <div class="temp-stat">
-                    <span>Hotspot</span>
+                    <span data-i18n="dash.hotspot">Hotspot</span>
                     <b id="gpuHotspotNote">--</b>
                   </div>
                   <div class="temp-stat">
-                    <span>Power</span>
+                    <span data-i18n="dash.power">Power</span>
                     <b id="tempPowerNote">--</b>
                   </div>
                 </div>
@@ -130,9 +131,9 @@
               <div class="hero-meter"><i id="gpuTempBar"></i></div>
             </article>
 
-            <article class="card power-card" aria-label="GPU board power">
+            <article class="card power-card" aria-label="GPU board power" data-i18n-aria-label="dash.gpuPowerLabel">
               <div class="card-head">
-                <span class="eyebrow">GPU Power</span>
+                <span class="eyebrow" data-i18n="dash.gpuPower">GPU Power</span>
                 <span class="mini-tag" id="powerTag">Stable</span>
               </div>
               <div class="big-value">
@@ -157,10 +158,10 @@
           <article class="card rail-card preview-card">
             <div class="rail-head">
               <div>
-                <span class="eyebrow">Overlay preview</span>
+                <span class="eyebrow" data-i18n="dash.overlayPreview">Overlay preview</span>
                 <b id="railProfileName">Essential layout</b>
               </div>
-              <span class="live-badge"><i></i>Live</span>
+              <span class="live-badge"><i></i><span data-i18n="dash.live">Live</span></span>
             </div>
             <div class="mini-canvas">
               <div class="mini-scene" aria-hidden="true">
@@ -171,14 +172,14 @@
               <div id="miniStripSlot" class="strip-slot mini-strip-slot" data-corner="top-right"></div>
             </div>
             <button class="primary-button" id="openStudioButton" type="button">
-              <span>Open overlay studio</span>
+              <span data-i18n="dash.openStudio">Open overlay studio</span>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </button>
           </article>
 
           <article class="card rail-card presets-card">
             <div class="rail-head">
-              <span class="eyebrow">Quick layouts</span>
+              <span class="eyebrow" data-i18n="dash.quickLayouts">Quick layouts</span>
               <span class="rail-hint" id="railPresetHint">7 readings</span>
             </div>
             <div class="quick-presets" id="quickPresets"></div>
@@ -186,38 +187,38 @@
 
           <article class="card rail-card hardware-card">
             <div class="rail-head">
-              <span class="eyebrow">Hardware</span>
+              <span class="eyebrow" data-i18n="dash.hardware">Hardware</span>
               <span class="rail-hint" id="hwSource">DEMO</span>
             </div>
             <div class="hw-row">
               <span class="hw-icon gpu" aria-hidden="true">G</span>
               <div class="hw-copy">
-                <span>Graphics</span>
+                <span data-i18n="dash.graphics">Graphics</span>
                 <b id="gpuName">Waiting for readings</b>
               </div>
             </div>
             <div class="hw-row">
               <span class="hw-icon cpu" aria-hidden="true">C</span>
               <div class="hw-copy">
-                <span>Processor</span>
+                <span data-i18n="dash.processor">Processor</span>
                 <b id="cpuName">Waiting for readings</b>
               </div>
             </div>
             <div class="hw-foot">
-              <span>Sampling every <b id="hwPoll">500 ms</b></span>
-              <span class="secure-mark">Local only</span>
+              <span><span data-i18n="dash.sampling">Sampling every</span> <b id="hwPoll">500 ms</b></span>
+              <span class="secure-mark" data-i18n="dash.localOnly">Local only</span>
             </div>
           </article>
         </aside>
       </section>
 
       <!-- ============================ OVERLAY STUDIO ============================ -->
-      <section class="view" data-view="overlay" role="tabpanel" aria-labelledby="tabOverlay">
+      <section class="view" id="viewOverlay" data-view="overlay" role="tabpanel" aria-labelledby="tabOverlay">
         <div class="studio-canvas card">
           <div class="canvas-head">
             <div>
-              <h2>Overlay composition</h2>
-              <p>What your game sees. Drag sliders, switch styles, tune every row.</p>
+              <h2 data-i18n="studio.composition">Overlay composition</h2>
+              <p data-i18n="studio.subtitle">What your game sees. Drag sliders, switch styles, tune every row.</p>
             </div>
             <div class="canvas-chips">
               <span class="soft-chip" id="canvasPresetLabel">Essential</span>
@@ -243,13 +244,13 @@
               <span>LV 24</span><span>2,480 CR</span><span>STABLE</span>
             </div>
             <span class="mock-crosshair" aria-hidden="true"></span>
-            <span class="canvas-caption">Game canvas · live preview</span>
+            <span class="canvas-caption" data-i18n="studio.caption">Game canvas · live preview</span>
             <div id="canvasStripSlot" class="strip-slot" data-corner="top-right"></div>
           </div>
 
           <div class="canvas-foot">
-            <span><kbd>F9</kbd> Show or hide the strip</span>
-            <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd> Recover cursor</span>
+            <span><kbd>F9</kbd> <span data-i18n="studio.f9">Show or hide the strip</span></span>
+            <span><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd> <span data-i18n="studio.recover">Recover cursor</span></span>
             <span class="canvas-foot-right" id="canvasRowCount">7 rows · 100%</span>
           </div>
         </div>
@@ -257,180 +258,180 @@
         <aside class="inspector card">
           <div class="inspector-head">
             <div>
-              <span class="eyebrow">Customize strip</span>
-              <b>Live inspector</b>
+              <span class="eyebrow" data-i18n="studio.customize">Customize strip</span>
+              <b data-i18n="studio.inspector">Live inspector</b>
             </div>
-            <button class="icon-button" id="resetLookButton" type="button" title="Reset look to defaults" aria-label="Reset look to defaults">
+            <button class="icon-button" id="resetLookButton" type="button" title="Reset look to defaults" aria-label="Reset look to defaults" data-i18n-title="studio.resetLook" data-i18n-aria-label="studio.resetLook">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M5.5 15a7.5 7.5 0 1 0 1.8-7.8L4 10"/></svg>
             </button>
           </div>
 
           <div class="inspector-body" id="inspectorBody">
             <div class="control-group">
-              <div class="control-label"><span>Layout</span><b id="layoutHint">Essential · 7 rows</b></div>
-              <div class="segmented three" id="presetControl" role="group" aria-label="Layout preset">
-                <button type="button" data-preset="minimal">Minimal</button>
-                <button type="button" data-preset="essential">Essential</button>
-                <button type="button" data-preset="full">Full</button>
+              <div class="control-label"><span data-i18n="studio.layout">Layout</span><b id="layoutHint">Essential · 7 rows</b></div>
+              <div class="segmented three" id="presetControl" role="group" aria-label="Layout preset" data-i18n-aria-label="studio.layout">
+                <button type="button" data-preset="minimal" aria-pressed="false" data-i18n="preset.minimal">Minimal</button>
+                <button type="button" data-preset="essential" aria-pressed="true" data-i18n="preset.essential">Essential</button>
+                <button type="button" data-preset="full" aria-pressed="false" data-i18n="preset.full">Full</button>
               </div>
             </div>
 
             <div class="control-group">
-              <div class="control-label"><span>Anchor</span><b>Inside game window</b></div>
-              <div class="corner-grid" id="cornerControl" role="group" aria-label="Anchor corner"></div>
+              <div class="control-label"><span data-i18n="studio.anchor">Anchor</span><b data-i18n="studio.insideGame">Inside game window</b></div>
+              <div class="corner-grid" id="cornerControl" role="group" aria-label="Anchor corner" data-i18n-aria-label="studio.anchor"></div>
             </div>
 
             <div class="control-group">
-              <div class="control-label"><span>Style</span><b id="skinHint">Liquid</b></div>
-              <div class="skin-grid" id="skinControl" role="group" aria-label="Strip style"></div>
+              <div class="control-label"><span data-i18n="studio.style">Style</span><b id="skinHint">Liquid</b></div>
+              <div class="skin-grid" id="skinControl" role="group" aria-label="Strip style" data-i18n-aria-label="studio.style"></div>
             </div>
 
             <div class="control-group">
-              <div class="control-label"><span>Accent</span><b id="paletteHint">Ember</b></div>
-              <div class="palette-row" id="paletteControl" role="group" aria-label="Accent palette"></div>
+              <div class="control-label"><span data-i18n="studio.accent">Accent</span><b id="paletteHint">Ember</b></div>
+              <div class="palette-row" id="paletteControl" role="group" aria-label="Accent palette" data-i18n-aria-label="studio.accent"></div>
               <div class="custom-colors">
                 <label class="color-field">
-                  <span>Custom accent</span>
-                  <input type="color" id="accentPicker" value="#ff4d5a" aria-label="Custom accent colour">
+                  <span data-i18n="studio.customAccent">Custom accent</span>
+                  <input type="color" id="accentPicker" value="#ff4d5a" aria-label="Custom accent colour" data-i18n-aria-label="studio.customAccent">
                 </label>
                 <label class="color-field">
-                  <span>Partner</span>
-                  <input type="color" id="secondPicker" value="#ff8a5c" aria-label="Partner colour">
+                  <span data-i18n="studio.partner">Partner</span>
+                  <input type="color" id="secondPicker" value="#ff8a5c" aria-label="Partner colour" data-i18n-aria-label="studio.partner">
                 </label>
               </div>
             </div>
 
             <div class="control-group">
-              <div class="control-label"><span>Finish</span><b>Size and surface</b></div>
+              <div class="control-label"><span data-i18n="studio.finish">Finish</span><b data-i18n="studio.sizeSurface">Size and surface</b></div>
               <div class="slider-row">
-                <label for="scaleRange">Scale</label>
-                <input id="scaleRange" type="range" min="70" max="160" step="1" value="100">
+                <label for="scaleRange" data-i18n="studio.scale">Scale</label>
+                <input id="scaleRange" type="range" min="70" max="160" step="1" value="100" aria-valuetext="100%">
                 <output id="scaleOutput" for="scaleRange">100%</output>
               </div>
               <div class="slider-row">
-                <label for="opacityRange">Opacity</label>
-                <input id="opacityRange" type="range" min="35" max="100" step="1" value="84">
+                <label for="opacityRange" data-i18n="studio.opacity">Opacity</label>
+                <input id="opacityRange" type="range" min="35" max="100" step="1" value="84" aria-valuetext="84%">
                 <output id="opacityOutput" for="opacityRange">84%</output>
               </div>
-              <div class="control-label compact"><span>Chart in each row</span></div>
-              <div class="segmented three" id="chartControl" role="group" aria-label="Chart mode">
-                <button type="button" data-chart="line">Line</button>
-                <button type="button" data-chart="bar">Bar</button>
-                <button type="button" data-chart="off">Off</button>
+              <div class="control-label compact"><span data-i18n="studio.chartEachRow">Chart in each row</span></div>
+              <div class="segmented three" id="chartControl" role="group" aria-label="Chart mode" data-i18n-aria-label="studio.chartEachRow">
+                <button type="button" data-chart="line" aria-pressed="true" data-i18n="chart.line">Line</button>
+                <button type="button" data-chart="bar" aria-pressed="false" data-i18n="chart.bar">Bar</button>
+                <button type="button" data-chart="off" aria-pressed="false" data-i18n="chart.off">Off</button>
               </div>
               <div class="switch-row">
-                <div><span>Backdrop blur</span><small>Frosted glass behind the strip</small></div>
-                <label class="switch"><input type="checkbox" id="blurToggle" checked><span></span></label>
+                <div><span data-i18n="studio.blur">Backdrop blur</span><small data-i18n="studio.blurHint">Frosted glass behind the strip</small></div>
+                <label class="switch"><input type="checkbox" id="blurToggle" role="switch" aria-checked="true" aria-label="Backdrop blur" data-i18n-aria-label="studio.blur" checked><span></span></label>
               </div>
               <div class="switch-row">
-                <div><span>Reactive accent</span><small>Colour warms as load and heat rise</small></div>
-                <label class="switch"><input type="checkbox" id="reactiveToggle" checked><span></span></label>
+                <div><span data-i18n="studio.reactive">Reactive accent</span><small data-i18n="studio.reactiveHint">Colour warms as load and heat rise</small></div>
+                <label class="switch"><input type="checkbox" id="reactiveToggle" role="switch" aria-checked="true" aria-label="Reactive accent" data-i18n-aria-label="studio.reactive" checked><span></span></label>
               </div>
             </div>
 
             <div class="control-group">
-              <div class="control-label"><span>Readings</span><b id="readingCount">7 of 10 shown</b></div>
-              <div class="metric-toggles" id="metricToggles"></div>
+              <div class="control-label"><span data-i18n="studio.readings">Readings</span><b id="readingCount">7 of 10 shown</b></div>
+              <div class="metric-toggles" id="metricToggles" role="group" aria-label="Readings shown on the strip" data-i18n-aria-label="studio.readings"></div>
             </div>
           </div>
         </aside>
       </section>
 
       <!-- ============================ PROFILES ============================ -->
-      <section class="view" data-view="profiles" role="tabpanel" aria-labelledby="tabProfiles">
+      <section class="view" id="viewProfiles" data-view="profiles" role="tabpanel" aria-labelledby="tabProfiles">
         <div class="section-head profiles-head">
           <div>
-            <h1>Game profiles</h1>
-            <p>A look saved for each game. It applies automatically when that game takes the screen.</p>
+            <h1 data-i18n="profiles.title">Game profiles</h1>
+            <p data-i18n="profiles.subtitle">A look saved for each game. It applies automatically when that game takes the screen.</p>
           </div>
           <div class="profiles-head-actions">
             <span class="active-game-chip" id="activeGameChip" hidden></span>
-            <button class="ghost-button" id="clearActiveGame" type="button" hidden>End preview</button>
+            <button class="ghost-button" id="clearActiveGame" type="button" hidden data-i18n="profiles.endPreview">End preview</button>
             <div class="inline-switch">
-              <span>Auto-switch</span>
-              <label class="switch"><input type="checkbox" id="autoProfiles" checked><span></span></label>
+              <span data-i18n="profiles.autoSwitch">Auto-switch</span>
+              <label class="switch"><input type="checkbox" id="autoProfiles" role="switch" aria-checked="true" aria-label="Auto-switch game profiles" data-i18n-aria-label="profiles.autoSwitch" checked><span></span></label>
             </div>
           </div>
         </div>
         <div class="profiles-grid" id="profilesGrid"></div>
         <form class="card profile-add" id="profileForm" autocomplete="off">
           <div class="profile-add-copy">
-            <span class="eyebrow">New profile</span>
-            <b>Save a look for another game</b>
+            <span class="eyebrow" data-i18n="profiles.new">New profile</span>
+            <b data-i18n="profiles.saveFor">Save a look for another game</b>
           </div>
-          <input type="text" id="profileName" maxlength="40" placeholder="Game name" aria-label="Game name">
-          <input type="text" id="profileExe" maxlength="64" placeholder="game.exe" aria-label="Game executable name">
-          <button class="primary-button small" type="submit">Save current look</button>
+          <input type="text" id="profileName" maxlength="40" placeholder="Game name" aria-label="Game name" data-i18n-placeholder="profiles.gameName" data-i18n-aria-label="profiles.gameName">
+          <input type="text" id="profileExe" maxlength="64" placeholder="game.exe" aria-label="Game executable name" data-i18n-placeholder="profiles.exeName" data-i18n-aria-label="profiles.exeName">
+          <button class="primary-button small" type="submit" data-i18n="profiles.saveCurrent">Save current look</button>
         </form>
       </section>
 
       <!-- ============================ SYSTEM ============================ -->
-      <section class="view" data-view="system" role="tabpanel" aria-labelledby="tabSystem">
+      <section class="view" id="viewSystem" data-view="system" role="tabpanel" aria-labelledby="tabSystem">
         <div class="section-head">
           <div>
-            <h1>System</h1>
-            <p>How the HUD samples, starts, and stays out of your way.</p>
+            <h1 data-i18n="system.title">System</h1>
+            <p data-i18n="system.subtitle">How the HUD samples, starts, and stays out of your way.</p>
           </div>
-          <span class="soft-chip">Local only · No telemetry</span>
+          <span class="soft-chip" data-i18n="system.chip">Local only · No telemetry</span>
         </div>
 
         <div class="system-grid">
           <article class="card setting-card">
             <div class="setting-head">
               <span class="setting-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>
-              <div><b>Telemetry</b><span>Sampling rate and recording</span></div>
+              <div><b data-i18n="system.telemetry">Telemetry</b><span data-i18n="system.telemetrySub">Sampling rate and recording</span></div>
             </div>
             <div class="setting-row">
-              <div><span>Refresh rate</span><small>How often readings update</small></div>
-              <div class="segmented four" id="pollControl" role="group" aria-label="Refresh rate">
-                <button type="button" data-poll="250">250 ms</button>
-                <button type="button" data-poll="500">500 ms</button>
-                <button type="button" data-poll="1000">1 s</button>
-                <button type="button" data-poll="2000">2 s</button>
+              <div><span data-i18n="system.refreshRate">Refresh rate</span><small data-i18n="system.refreshHint">How often readings update</small></div>
+              <div class="segmented four" id="pollControl" role="group" aria-label="Refresh rate" data-i18n-aria-label="system.refreshRate">
+                <button type="button" data-poll="250" aria-pressed="false">250 ms</button>
+                <button type="button" data-poll="500" aria-pressed="true">500 ms</button>
+                <button type="button" data-poll="1000" aria-pressed="false">1 s</button>
+                <button type="button" data-poll="2000" aria-pressed="false">2 s</button>
               </div>
             </div>
             <div class="setting-row">
-              <div><span>CSV log</span><small>One row per sample, capped at 200 MB</small></div>
-              <label class="switch"><input type="checkbox" id="csvToggle"><span></span></label>
+              <div><span data-i18n="system.csvLog">CSV log</span><small data-i18n="system.csvHint">One row per sample, capped at 200 MB</small></div>
+              <label class="switch"><input type="checkbox" id="csvToggle" role="switch" aria-checked="false" aria-label="CSV log" data-i18n-aria-label="system.csvLog"><span></span></label>
             </div>
-            <p class="setting-note" id="csvPath">Logging is off.</p>
+            <p class="setting-note" id="csvPath" role="status" aria-live="polite">Logging is off.</p>
           </article>
 
           <article class="card setting-card">
             <div class="setting-head">
               <span class="setting-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M14 9h4v5h-4z"/></svg></span>
-              <div><b>Overlay controls</b><span>How the strip behaves over games</span></div>
+              <div><b data-i18n="system.overlayControls">Overlay controls</b><span data-i18n="system.overlaySub">How the strip behaves over games</span></div>
             </div>
             <div class="setting-row">
-              <div><span>Click-through strip</span><small>Mouse passes straight through to the game</small></div>
-              <label class="switch"><input type="checkbox" id="clickThrough" checked><span></span></label>
+              <div><span data-i18n="system.clickThrough">Click-through strip</span><small data-i18n="system.clickThroughHint">Mouse passes straight through to the game</small></div>
+              <label class="switch"><input type="checkbox" id="clickThrough" role="switch" aria-checked="true" aria-label="Click-through strip" data-i18n-aria-label="system.clickThrough" checked><span></span></label>
             </div>
             <div class="setting-row">
-              <div><span>Show over running games</span><small>Bring the strip up when a game takes the screen</small></div>
-              <label class="switch"><input type="checkbox" id="autoOverlay" checked><span></span></label>
+              <div><span data-i18n="system.autoOverlay">Show over running games</span><small data-i18n="system.autoOverlayHint">Bring the strip up when a game takes the screen</small></div>
+              <label class="switch"><input type="checkbox" id="autoOverlay" role="switch" aria-checked="true" aria-label="Show over running games" data-i18n-aria-label="system.autoOverlay" checked><span></span></label>
             </div>
             <div class="setting-row">
-              <div><span>Toggle hotkey</span><small id="hotkeyHint">Works in game. Modifier keys or F1–F24.</small></div>
-              <button class="key-button" id="hotkeyButton" type="button">F9</button>
+              <div><span data-i18n="system.hotkey">Toggle hotkey</span><small id="hotkeyHint" data-i18n="system.hotkeyHint">Works in game. Modifier keys or F1–F24.</small></div>
+              <button class="key-button" id="hotkeyButton" type="button" aria-label="Toggle hotkey: F9">F9</button>
             </div>
           </article>
 
           <article class="card setting-card">
             <div class="setting-head">
               <span class="setting-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></svg></span>
-              <div><b>Startup &amp; comfort</b><span>Session options</span></div>
+              <div><b data-i18n="system.startup">Startup &amp; comfort</b><span data-i18n="system.startupSub">Session options</span></div>
             </div>
             <div class="setting-row">
-              <div><span>Start with Windows</span><small>Installed copy only. Runs elevated at sign-in for FPS.</small></div>
-              <label class="switch"><input type="checkbox" id="autostartToggle"><span></span></label>
+              <div><span data-i18n="system.autostart">Start with Windows</span><small data-i18n="system.autostartHint">Installed copy only. Runs elevated at sign-in for FPS.</small></div>
+              <label class="switch"><input type="checkbox" id="autostartToggle" role="switch" aria-checked="false" aria-label="Start with Windows" data-i18n-aria-label="system.autostart"><span></span></label>
             </div>
             <div class="setting-row">
-              <div><span>Reduce motion</span><small>Turn off ambient movement and view transitions</small></div>
-              <label class="switch"><input type="checkbox" id="reduceMotion"><span></span></label>
+              <div><span data-i18n="system.reduceMotion">Reduce motion</span><small data-i18n="system.reduceMotionHint">Turn off ambient movement and view transitions</small></div>
+              <label class="switch"><input type="checkbox" id="reduceMotion" role="switch" aria-checked="false" aria-label="Reduce motion" data-i18n-aria-label="system.reduceMotion"><span></span></label>
             </div>
             <div class="setting-row">
-              <div><span>Reset everything</span><small>Look, profiles and saved preferences</small></div>
-              <button class="ghost-button danger" id="resetButton" type="button">Reset</button>
+              <div><span data-i18n="system.resetEverything">Reset everything</span><small data-i18n="system.resetHint">Look, profiles and saved preferences</small></div>
+              <button class="ghost-button danger" id="resetButton" type="button" data-i18n="system.reset">Reset</button>
             </div>
           </article>
 
@@ -439,30 +440,94 @@
               <span class="setting-logo" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M12 2.6c3.9 3.5 6.6 6.6 6.6 10.5A6.6 6.6 0 0 1 12 19.7a6.6 6.6 0 0 1-6.6-6.6c0-3.9 2.7-7 6.6-10.5Z"/><path class="brand-cut" d="M9.2 13.3c.9 1.4 1.7 2.1 2.8 2.6"/></svg>
               </span>
-              <div><b>AMD Liquid HUD</b><span>Version 4.0 · rebuilt from zero</span></div>
+              <div><b data-i18n="system.about">AMD Liquid HUD</b><span id="aboutVersion">Version 4.1.0</span></div>
             </div>
-            <p class="about-copy">A calm, fast performance layer for Windows. No injection, no network calls, no telemetry, and no driver of its own.</p>
+            <p class="about-copy" data-i18n="system.aboutCopy">A calm, fast performance layer for Windows. No injection, no telemetry, and no background network calls. An update check runs only when you press the button.</p>
             <div class="about-stats">
-              <div><b>10</b><span>readings</span></div>
-              <div><b>6</b><span>strip styles</span></div>
-              <div><b>0</b><span>network calls</span></div>
+              <div><b>10</b><span data-i18n="system.statReadings">readings</span></div>
+              <div><b>6</b><span data-i18n="system.statStyles">strip styles</span></div>
+              <div><b>0</b><span data-i18n="system.statBackground">background calls</span></div>
             </div>
             <div class="about-keys">
-              <span><kbd>F9</kbd> toggle strip</span>
-              <span><kbd>F10</kbd> click-through</span>
-              <span><kbd>F11</kbd> next corner</span>
-              <span><kbd>F12</kbd> next style</span>
+              <span><kbd>F9</kbd> <span data-i18n="system.keys.f9">toggle strip</span></span>
+              <span><kbd>F10</kbd> <span data-i18n="system.keys.f10">click-through</span></span>
+              <span><kbd>F11</kbd> <span data-i18n="system.keys.f11">next corner</span></span>
+              <span><kbd>F12</kbd> <span data-i18n="system.keys.f12">next style</span></span>
+            </div>
+            <div class="about-actions">
+              <button class="ghost-button" id="showGuideButton" type="button" data-i18n="guide.reopen">Show the guide</button>
+            </div>
+          </article>
+
+          <article class="card setting-card data-card">
+            <div class="setting-head">
+              <span class="setting-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></span>
+              <div><b data-i18n="data.title">Updates &amp; data</b><span data-i18n="data.subtitle">Version, backups and support</span></div>
+            </div>
+            <div class="setting-row">
+              <div><span data-i18n="data.version">Version</span><small id="versionLabel">4.1.0</small></div>
+              <div class="update-actions">
+                <button class="ghost-button" id="checkUpdateButton" type="button" data-i18n="update.check">Check for updates</button>
+                <a class="ghost-button update-link" id="updateLink" href="https://github.com/Styxiasy/AMD-Liquid-HUD/releases" target="_blank" rel="noreferrer" hidden data-i18n="update.open">Open releases</a>
+              </div>
+            </div>
+            <p class="setting-note" id="updateNote" role="status" aria-live="polite" data-i18n="update.idle">No update check has run yet.</p>
+            <div class="setting-row">
+              <div><span data-i18n="data.language">Language</span><small data-i18n="data.languageHint">Control center language</small></div>
+              <select class="select-input" id="languageSelect" aria-label="Language" data-i18n-aria-label="data.language">
+                <option value="en">English</option>
+                <option value="ar">العربية</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div><span data-i18n="data.backup">Settings backup</span><small data-i18n="data.backupHint">Export or import looks and profiles as one JSON file</small></div>
+              <div class="data-actions">
+                <button class="ghost-button" id="exportButton" type="button" data-i18n="data.export">Export</button>
+                <button class="ghost-button" id="importButton" type="button" data-i18n="data.import">Import</button>
+                <input type="file" id="importFile" accept="application/json,.json" hidden aria-hidden="true" tabindex="-1">
+              </div>
+            </div>
+            <div class="setting-row">
+              <div><span data-i18n="data.diagnostics">Diagnostics</span><small data-i18n="data.diagnosticsHint">Sensors, drivers and log sizes. No personal data.</small></div>
+              <button class="ghost-button" id="copyDiagnosticsButton" type="button" data-i18n="data.copyDiagnostics">Copy diagnostics</button>
             </div>
           </article>
         </div>
       </section>
     </main>
 
+    <div class="guide-backdrop" id="guideBackdrop" hidden>
+      <section class="guide-card card" id="guideCard" role="dialog" aria-modal="true" aria-labelledby="guideTitle" aria-describedby="guideIntro" tabindex="-1">
+        <span class="eyebrow" data-i18n="guide.eyebrow">Welcome</span>
+        <h2 id="guideTitle" data-i18n="guide.title">Three things to know</h2>
+        <p id="guideIntro" data-i18n="guide.intro">AMD Liquid HUD stays out of your way. Here is how to reach it while you play.</p>
+        <ul class="guide-list">
+          <li>
+            <span class="guide-key"><kbd>F9</kbd></span>
+            <div><b data-i18n="guide.f9.title">Show or hide the strip</b><span data-i18n="guide.f9.copy">Press F9 in a game to toggle the overlay. Change the key in System.</span></div>
+          </li>
+          <li>
+            <span class="guide-key"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>H</kbd></span>
+            <div><b data-i18n="guide.recover.title">Recover the cursor</b><span data-i18n="guide.recover.copy">Click-through lets the mouse pass to the game. Ctrl + Alt + H gives the cursor back.</span></div>
+          </li>
+          <li>
+            <span class="guide-key"><span class="guide-demo-dot" aria-hidden="true"></span></span>
+            <div><b data-i18n="guide.demo.title">Demo data in the browser</b><span data-i18n="guide.demo.copy">Browser readings are labelled demo data. The desktop app shows live readings from your machine.</span></div>
+          </li>
+        </ul>
+        <div class="guide-actions">
+          <button class="ghost-button" id="guideTestButton" type="button" data-i18n="guide.test">Show the strip</button>
+          <button class="primary-button small" id="guideCloseButton" type="button" data-i18n="guide.close">Got it</button>
+        </div>
+      </section>
+    </div>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 
   <div id="stripRoot" class="strip-root" hidden></div>
   <script src="hud_logic.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

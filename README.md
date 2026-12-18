@@ -2,13 +2,23 @@
 
 A fast, quiet performance layer for Windows. It shows what your GPU and CPU are doing in a glass control center and in a slim strip that sits over your game.
 
-Version 4.0 is a ground-up rebuild of the interface and interaction layer: a new layout, new runtime, new pure logic, and new tests. It keeps the proven Windows sensor backend (PDH performance counters, ADLX, PawnIO CPU temperature and an ETW frame counter) and adds no new services, drivers or network calls.
+Version 4.1 builds on the 4.0 rebuild with a keyboard- and screen-reader-friendly control center, a first-run guide, a button-driven update check, diagnostics you can copy, settings export and import, and an English/Arabic language switch. It keeps the proven Windows sensor backend (PDH performance counters, ADLX, PawnIO CPU temperature and an ETW frame counter) and adds no services or drivers.
 
 <p align="center">
   <img src="docs/new-dashboard.png" width="900" alt="The Liquid HUD dashboard: live FPS, GPU temperature, GPU power, six telemetry tiles, overlay preview, quick layouts and hardware summary">
 </p>
 
-## What is new in 4.0
+## What is new in 4.1
+
+- **Keyboard and screen reader support.** Tabs move with the arrow keys, Home and End. Every control shows a clear focus ring. Metric toggles are switches with proper roles and labels; sliders announce their value and colour fields have names.
+- **First-run guide.** A short welcome card explains `F9`, `Ctrl + Alt + H` and the demo readings. You can reopen it from System.
+- **Update check.** Press "Check for updates" in System to ask GitHub for the latest release. A small badge on the System tab marks a newer version. Nothing runs in the background. "Open releases" opens the release page.
+- **Copy diagnostics.** One button copies the app version, platform, GPU and CPU names, sensor status and log file sizes. No personal data is included and nothing is uploaded.
+- **Settings export and import.** Save your looks and profiles to one JSON file and load them on another PC. Imported files go through the same `sanitizeSettings` repair as saved settings.
+- **Language choice.** The control center is available in English and Arabic. Arabic switches the layout to right to left.
+- **Readable strip finishes.** Muted text on Terminal, Brutal and Carbon is brighter so small labels keep a contrast of at least 4.5:1.
+
+## What was new in 4.0
 
 - **Control center, not a drawer.** Four clear sections: Dashboard, Overlay studio, Profiles and System.
 - **Bento dashboard.** Game FPS, GPU temperature ring, GPU power and six more readings, all with the last minute drawn as a line.
@@ -35,15 +45,16 @@ npm run preview
 
 Then open `http://localhost:3000`. Add `?role=overlay` to see the strip alone, the way the overlay window shows it.
 
-The preview uses the same `hud_logic.js` and `app.js` as the desktop app. Demo data is deterministic and realistic; it never replaces real readings inside the Tauri app.
+The preview uses the same `hud_logic.js`, `i18n.js` and `app.js` as the desktop app. Demo data is deterministic and realistic; it never replaces real readings inside the Tauri app.
 
 ### Controls
 
-- **Tabs:** click Dashboard, Overlay studio, Profiles or System.
+- **Tabs:** click Dashboard, Overlay studio, Profiles or System, or focus a tab and use the arrow keys, Home or End.
 - **Global toggle:** `F9` shows and hides the strip in a game. It can be changed in System.
 - **Settings window keys:** `F10` toggles click-through, `F11` cycles the anchor corner, `F12` cycles the strip style.
-- **Escape:** cancels hotkey capture.
+- **Escape:** cancels hotkey capture and closes the first-run guide.
 - **Click-through recovery:** while the strip ignores the mouse, `Ctrl + Alt + H` gives the cursor back to the window.
+- **Screen readers:** metric toggles and other switches have `role="switch"` and `aria-checked`; sliders announce their percentage; colour fields, tabs and buttons have names; the first-run guide is a modal dialog that keeps focus inside.
 
 ## Project layout
 
@@ -51,12 +62,15 @@ The preview uses the same `hud_logic.js` and `app.js` as the desktop app. Demo d
 web/index.html                 semantic shell for all four sections and the overlay root
 web/styles.css                 one stylesheet, CSS variables, every strip finish
 web/hud_logic.js               pure, deterministic logic shared by the page and tests
+web/i18n.js                    English and Arabic interface text
 web/app.js                     runtime: one polling loop, cached DOM, Tauri bridge
-web/tests/hud_logic.test.js    17 pure logic tests (npm test)
+web/tests/hud_logic.test.js    26 pure logic tests (npm test)
+scripts/smoke-test.js          headless browser smoke test (npm run test:smoke)
 web/fonts.css, web/fonts/      bundled Inter and Space Grotesk, offline
 src-tauri/src/                 Rust desktop backend (sensor layer and windows)
 src-tauri/capabilities/        window permissions
 docs/new-*.png                 screenshots of the 4.0 interface
+docs/overlay-hardware-qa.md    real-hardware overlay checklist (mixed DPI and multi-monitor)
 ```
 
 ## Performance choices
@@ -97,25 +111,26 @@ Two definitions:
 - **Optional:** PawnIO and administrator rights for CPU temperature.
 - **Optional:** Performance Log Users group or elevation for the FPS counter.
 
-## Build from source
+## Build and test
 
 On Windows with Rust (stable), Node 20+ and WebView2:
 
 ```
 npm install
 npm test
+npm run test:smoke
 cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build
 ```
+
+On Linux or macOS, `npm test` and the smoke test after `npx playwright install chromium` work; the Windows sensor backend cannot be compiled or exercised there.
 
 Outputs:
 
 - `src-tauri/target/release/amd-liquid-hud.exe`
 - `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_<version>_x64-setup.exe`
 
-The GitHub Actions workflow in `.github/workflows/` builds and tests on `windows-latest`, proves the installer and uninstaller, and publishes the release.
-
-On Linux you can run the interface, its tests and browser preview. The Windows sensor backend cannot be compiled or exercised there.
+The GitHub Actions workflow in `.github/workflows/` builds and tests on `windows-latest`, checks that the versions agree and runs the headless browser smoke test, proves the installer and uninstaller, and publishes the release. A push that changes `web/` without a version bump gets a warning in the run log.
 
 ## Security
 
@@ -123,7 +138,12 @@ On Linux you can run the interface, its tests and browser preview. The Windows s
 - **System folder only.** ADLX is loaded from the Windows system folder, never from the app folder.
 - **Installed copy for startup.** The logon task is only offered for the per-machine install under Program Files. Portable copies are refused.
 - **Task from memory.** The logon task definition is handed to the Task Scheduler as text; it is never written to a temp file.
-- **No network, no telemetry, no auto-update.** Fonts are bundled and the release is installed by hand.
+- **No background network, no telemetry, no auto-update.** The only network request is the update check you press in System, to `api.github.com`. Fonts are bundled and the release is installed by hand.
 - **User data is kept.** The uninstaller removes the program, shortcuts, task and app entry, and asks before deleting settings and logs.
 
-Logs, when needed, live in `%LOCALAPPDATA%\AMDLiquidHUD\`: `adlx.log`, `cputemp.log`, and `logs\readings-<date>.csv` when CSV logging is on.
+Logs, when needed, live in `%LOCALAPPDATA%\AMDLiquidHUD\`: `adlx.log`, `cputemp.log`, and `logs\readings-<date>.csv` when CSV logging is on. The "Copy diagnostics" button reports their sizes without including their contents.
+
+## Known limits
+
+- Overlay placement at mixed DPI and across monitors has not been checked on real Windows hardware in this repository. Use [docs/overlay-hardware-qa.md](docs/overlay-hardware-qa.md) before a release that changes placement.
+- The installer and uninstaller text is English only, and the uninstaller has not been checked at 125% or 150% scaling.

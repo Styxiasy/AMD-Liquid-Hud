@@ -58,6 +58,46 @@ jobs:
           node --test web/tests/hud_logic.test.js 2>&1 | Tee-Object -FilePath build.log -Append
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # A release is named after tauri.conf.json, so every other place that
+      # carries the version must agree with it, and the notes file for that
+      # version must exist. A mismatch fails here, before a build starts.
+      - name: Check versions agree
+        id: versioncheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          CONF=$(jq -r .version src-tauri/tauri.conf.json)
+          PKG=$(jq -r .version package.json)
+          CARGO=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
+          echo "tauri.conf: $CONF package: $PKG cargo: $CARGO"
+          if [ "$CONF" != "$PKG" ] || [ "$CONF" != "$CARGO" ]; then
+            echo "::error::version mismatch: tauri.conf.json $CONF, package.json $PKG, Cargo.toml $CARGO"
+            exit 1
+          fi
+          if [ ! -f "docs/release-notes/v$CONF.md" ]; then
+            echo "::error::docs/release-notes/v$CONF.md is missing"
+            exit 1
+          fi
+          PREV=""
+          if git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+            PREV=$(git show HEAD~1:src-tauri/tauri.conf.json 2>/dev/null | jq -r .version || true)
+          fi
+          if [ -n "$PREV" ] && [ "$PREV" = "$CONF" ] && ! git diff --quiet HEAD~1 HEAD -- web/; then
+            echo "::warning::web/ changed since the last commit but the version is still $CONF. A build with an existing version publishes no new files (bytes frozen). Bump the version and add docs/release-notes/vX.Y.Z.md to ship it."
+          fi
+
+      # The page itself is checked in a headless browser before the desktop
+      # build: the dashboard fills in, the tabs switch from the keyboard, the
+      # first-run guide closes, and the overlay role shows only the strip.
+      - name: Run headless browser smoke test
+        id: smoke
+        shell: pwsh
+        run: |
+          npx playwright install chromium 2>&1 | Tee-Object -FilePath build.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/smoke-test.js 2>&1 | Tee-Object -FilePath build.log -Append
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       # The frame counter, the strip placement and the CSV date maths are
       # tested here, on Windows, so a wrong reading fails the build instead of
       # reaching the user.
@@ -394,12 +434,6 @@ jobs:
           # rather than leaving the step to inherit one from a tool.
           exit 0
 
-      # The 2.8.0 release was published by a workflow whose APP_VERSION was
-      # still pinned to 2.8.0, so the next build's files landed in it instead of
-      # a new release: its portable exe was replaced with the newer binary and a
-      # newer installer was added. This puts the real 2.8.0 exe back from that
-      # build's artifact and drops the installer that does not belong there, and
-      # does nothing at all once the release is on its own build again.
       # The one page of the uninstaller that tests cannot judge is how it looks.
       # This installs the build, starts the real uninstaller with its window,
       # photographs the screen and puts the picture on the proof-screens branch,
@@ -451,37 +485,6 @@ jobs:
           Pop-Location
           Write-Host "pushed to proof-screens for $($env:GITHUB_SHA)"
           exit 0
-
-      - name: Keep the 2.8.0 release on its own build
-        id: repair
-        if: success()
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The runner runs bash with -e; every step here is allowed to fail on
-          # its own without ending the repair.
-          set +e
-          {
-            CURRENT=$(gh release view v2.8.0 --repo "$GITHUB_REPOSITORY" --json assets \
-              --jq '.assets[] | select(.name == "amd-liquid-hud.exe") | .digest')
-            echo "2.8.0 portable exe: ${CURRENT:-missing}"
-            if [ "$CURRENT" = "sha256:080607d729cfc6a86af42044662d23d465d26fc35bd210027daaf6f0762879ce" ]; then
-              echo "2.8.0 is on its own build; nothing to do"
-            else
-              # The real 2.8.0 exe is not on this release and the build that made
-              # it is gone, so the honest state is the release's own installer
-              # alone rather than a newer binary under an older version.
-              gh release delete-asset v2.8.0 "amd-liquid-hud.exe" --yes --repo "$GITHUB_REPOSITORY" \
-                || echo "no portable exe on the 2.8.0 release"
-            fi
-            gh release delete-asset v2.8.0 "AMD.Liquid.HUD_2.9.0_x64-setup.exe" --yes --repo "$GITHUB_REPOSITORY" \
-              || echo "no stray 2.9.0 installer on the 2.8.0 release"
-            echo "--- 2.8.0 release now ---"
-            gh release view v2.8.0 --repo "$GITHUB_REPOSITORY" --json assets \
-              --jq '.assets[] | "\(.name) \(.size) \(.digest)"'
-          } 2>&1 | tee repair.log
 
       # A release that adds or changes something visible updates README.md and
       # docs/ in the same push. The page is part of the release, not a favour
@@ -611,7 +614,6 @@ jobs:
             build.log
             uninstall.log
             release.log
-            repair.log
 
       - name: Report outcome
         id: report
@@ -638,12 +640,6 @@ jobs:
             echo
             echo '```'
             if [ -f release.log ]; then tail -n 40 release.log; else echo "(release step did not run)"; fi
-            echo '```'
-            echo
-            echo "### 2.8.0 repair log"
-            echo
-            echo '```'
-            if [ -f repair.log ]; then cat repair.log; else echo "(repair step did not run)"; fi
             echo '```'
             echo
             echo "### Uninstall proof log"

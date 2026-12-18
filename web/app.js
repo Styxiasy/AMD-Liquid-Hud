@@ -9,6 +9,9 @@
     console.error("AMD Liquid HUD: hud_logic.js did not load.");
     return;
   }
+  const I18N = window.HudI18n || null;
+  const APP_VERSION = "4.1.0";
+  const RELEASES_URL = "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
 
   const $ = function (id) { return document.getElementById(id); };
   const params = new URLSearchParams(location.search);
@@ -55,12 +58,47 @@
 
   const state = loadState();
   let activeTab = IS_OVERLAY ? "overlay" : state.tab;
+  let appliedLang = null;
+  let updateInfo = null;
+  let updateBusy = false;
+  let guideOpen = false;
+  let lastFocusedBeforeGuide = null;
+
+  function t(key, vars) {
+    return I18N ? I18N.t(state.lang, key, vars) : key;
+  }
+
+  function applyLanguage(force) {
+    if (IS_OVERLAY) return;
+    if (!force && appliedLang === state.lang) return;
+    appliedLang = state.lang;
+    const info = I18N ? I18N.languageInfo(state.lang) : { id: state.lang, dir: "ltr" };
+    document.documentElement.lang = info.id;
+    document.documentElement.dir = info.dir;
+    if (I18N) I18N.applyStatic(document, state.lang);
+  }
+
+  function cornerName(id) {
+    return t("corner." + id);
+  }
+
+  function presetName(id) {
+    return t(id === "custom" ? "preset.custom" : "preset." + id);
+  }
+
+  function chartName(id) {
+    return t("chart." + id);
+  }
+
+  function metricLabel(key) {
+    return t("metric." + key);
+  }
 
   const history = {};
   H.METRIC_KEYS.forEach(function (key) { history[key] = []; });
 
   function capacityFor(ms) {
-    return H.clamp(Math.round(60000 / ms), 24, 240);
+    return H.historyCapacityFor(ms);
   }
   let historyCapacity = capacityFor(state.pollInterval);
   let stats = H.emptyStats();
@@ -139,7 +177,9 @@
     }
   }
   function syncCheck(input, checked) {
-    if (input && input.checked !== checked) input.checked = checked;
+    if (!input) return;
+    if (input.checked !== checked) input.checked = checked;
+    if (input.getAttribute("role") === "switch") input.setAttribute("aria-checked", checked ? "true" : "false");
   }
   function syncValue(input, value) {
     if (input && input.value !== String(value)) input.value = String(value);
@@ -416,8 +456,8 @@
     if (!grid) return;
     grid.innerHTML = TILES.map(function (key) {
       const def = H.METRICS[key];
-      return '<article class="card stat-tile" data-key="' + key + '" aria-label="' + def.label + '">' +
-        '<div class="tile-head"><span class="eyebrow">' + def.label + '</span><span class="tile-dot" data-tone="good"></span></div>' +
+      return '<article class="card stat-tile" data-key="' + key + '" aria-label="' + esc(metricLabel(key)) + '">' +
+        '<div class="tile-head"><span class="eyebrow">' + esc(metricLabel(key)) + '</span><span class="tile-dot" data-tone="good"></span></div>' +
         '<div class="tile-value"><b>--</b><small>' + def.unit + '</small></div>' +
         '<svg class="tile-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="spark-area"></path><path class="spark-line"></path></svg>' +
         '<div class="tile-bar"><i></i></div>' +
@@ -443,21 +483,21 @@
   }
 
   function tileFoot(key) {
-    if (key === "gpuLoad") return ["Core clock", clockText(stats.gpu_clock)];
-    if (key === "cpuLoad") return ["CPU clock", clockText(stats.cpu_clock)];
+    if (key === "gpuLoad") return [t("tile.coreClock"), clockText(stats.gpu_clock)];
+    if (key === "cpuLoad") return [t("tile.cpuClock"), clockText(stats.cpu_clock)];
     if (key === "vram") {
-      return ["of total", stats.vram_used != null && stats.vram_total != null
+      return [t("tile.ofTotal"), stats.vram_used != null && stats.vram_total != null
         ? Number(stats.vram_used).toFixed(1) + " / " + Number(stats.vram_total).toFixed(1) + " GB"
         : "--"];
     }
     if (key === "ram") {
-      return ["of total", stats.ram_used != null && stats.ram_total != null
+      return [t("tile.ofTotal"), stats.ram_used != null && stats.ram_total != null
         ? Number(stats.ram_used).toFixed(1) + " / " + Number(stats.ram_total).toFixed(1) + " GB"
         : "--"];
     }
-    if (key === "cpuTemp") return ["Tctl sensor", clockText(stats.cpu_clock)];
+    if (key === "cpuTemp") return [t("tile.tctl"), clockText(stats.cpu_clock)];
     const fan = stats.gpu_fan_rpm;
-    return ["GPU cooling", fan == null ? "--" : fan >= 2000 ? "High" : fan >= 1000 ? "Balanced" : "Quiet"];
+    return [t("tile.gpuCooling"), fan == null ? "--" : fan >= 2000 ? t("tile.fanHigh") : fan >= 1000 ? t("tile.fanBalanced") : t("tile.fanQuiet")];
   }
 
   function pollLabel(ms) {
@@ -483,8 +523,8 @@
     const fpsTone = fps == null ? "off" : fps >= 60 ? "good" : fps >= 30 ? "warn" : "hot";
     setText($("heroFps"), H.formatMetric("fps", fps, false));
     setText($("heroFrameTime"), frame != null ? frame.toFixed(1) + " ms" : "-- ms");
-    setText($("heroFeel"), fps == null ? "No game" : fps >= 120 ? "Ultra smooth" : fps >= 60 ? "Smooth" : fps >= 30 ? "Playable" : "Choppy");
-    setFpsChip(fpsTone, fps == null ? "No game" : "In game");
+    setText($("heroFeel"), fps == null ? t("dash.noGame") : fps >= 120 ? t("dash.feelUltra") : fps >= 60 ? t("dash.feelSmooth") : fps >= 30 ? t("dash.feelPlayable") : t("dash.feelChoppy"));
+    setFpsChip(fpsTone, fps == null ? t("dash.noGame") : t("dash.inGame"));
 
     const fpsGeo = H.sparkGeometry(history.fps, historyCapacity);
     setPath($("sparkFpsLine"), fpsGeo.line);
@@ -497,18 +537,18 @@
     setVar($("gpuTempGauge"), "--p", tempPct.toFixed(1));
     setWidth($("gpuTempBar"), tempPct.toFixed(1) + "%");
     setData($("tempTag"), "tone", tempTone);
-    setText($("tempTag"), temp == null ? "No data" : tempTone === "hot" ? "Hot" : tempTone === "warn" ? "Warm" : "Cool");
+    setText($("tempTag"), temp == null ? t("dash.noData") : tempTone === "hot" ? t("dash.hot") : tempTone === "warn" ? t("dash.warm") : t("dash.cool"));
     setText($("gpuHotspotNote"), stats.gpu_hotspot != null ? Math.round(stats.gpu_hotspot) + " °C" : "--");
     setText($("tempPowerNote"), stats.gpu_power != null ? Math.round(stats.gpu_power) + " W" : "--");
 
     const powerTone = H.metricTone("gpuPower", stats.gpu_power, stats);
     setText($("gpuPowerValue"), H.formatMetric("gpuPower", stats.gpu_power, false));
     setData($("powerTag"), "tone", powerTone);
-    setText($("powerTag"), stats.gpu_power == null ? "No data" : powerTone === "hot" ? "Peak" : powerTone === "warn" ? "Loaded" : "Stable");
+    setText($("powerTag"), stats.gpu_power == null ? t("dash.noData") : powerTone === "hot" ? t("dash.peak") : powerTone === "warn" ? t("dash.loaded") : t("dash.stable"));
     const powerGeo = H.sparkGeometry(history.gpuPower, historyCapacity);
     setPath($("sparkPowerLine"), powerGeo.line);
     setPath($("sparkPowerArea"), powerGeo.area);
-    setText($("powerNote"), stats.gpu_fan_rpm != null ? "Fan " + Math.round(stats.gpu_fan_rpm) + " RPM" : "Fan --");
+    setText($("powerNote"), stats.gpu_fan_rpm != null ? t("dash.fanAbout", { n: Math.round(stats.gpu_fan_rpm) }) : t("dash.fanNone"));
     setText($("powerClock"), clockText(stats.gpu_clock));
 
     for (let t = 0; t < TILES.length; t++) {
@@ -542,18 +582,21 @@
       pill.classList.toggle("is-live", !isDemo && !isDown);
       pill.title = stats.gpu_name + " · " + stats.cpu_name;
     }
-    setText($("sourceText"), isDemo ? "Demo data" : isDown ? "No readings" : "Live data");
+    setText($("sourceText"), isDemo ? t("source.demo") : isDown ? t("source.none") : t("source.live"));
+    setText($("updatedAgo"), updateAgoText());
+    setText($("railProfileName"), t("dash.layoutSuffix", { name: presetName(state.preset) }));
+  }
+
+  function updateAgoText() {
+    if (!lastSampleAt) return t("dash.waiting");
+    const seconds = Math.max(0, Math.floor((Date.now() - lastSampleAt) / 1000));
+    return seconds <= 1 ? t("dash.updatedNow") : t("dash.updatedAgo", { n: seconds });
   }
 
   function renderAgo() {
     const node = $("updatedAgo");
     if (!node || IS_OVERLAY) return;
-    if (!lastSampleAt) {
-      setText(node, "Waiting for first sample");
-      return;
-    }
-    const seconds = Math.max(0, Math.floor((Date.now() - lastSampleAt) / 1000));
-    setText(node, seconds <= 1 ? "Updated just now" : "Updated " + seconds + "s ago");
+    setText(node, updateAgoText());
   }
 
   /* ------------------------------ controls ------------------------------- */
@@ -563,14 +606,14 @@
     if (quick) {
       quick.innerHTML = H.PRESETS && Object.keys(H.PRESETS).map(function (id) {
         const preset = H.PRESETS[id];
-        return '<button type="button" class="quick-preset" data-preset="' + id + '"><b>' + preset.name + '</b><span>' + preset.hint + '</span></button>';
+        return '<button type="button" class="quick-preset" data-preset="' + id + '" aria-pressed="false"><b>' + esc(presetName(id)) + '</b><span>' + esc(t("dash.readingsCount", { n: preset.show.length })) + '</span></button>';
       }).join("");
     }
 
     const corners = $("cornerControl");
     if (corners) {
       corners.innerHTML = H.CORNERS.map(function (corner) {
-        return '<button type="button" class="corner-button" data-corner="' + corner.id + '"><span class="corner-glyph" data-corner="' + corner.id + '"></span>' + corner.name + '</button>';
+        return '<button type="button" class="corner-button" data-corner="' + corner.id + '" aria-pressed="false"><span class="corner-glyph" data-corner="' + corner.id + '" aria-hidden="true"></span>' + esc(cornerName(corner.id)) + '</button>';
       }).join("");
     }
 
@@ -591,7 +634,8 @@
     const metrics = $("metricToggles");
     if (metrics) {
       metrics.innerHTML = H.METRIC_KEYS.map(function (key) {
-        return '<label class="metric-toggle"><input type="checkbox" data-metric="' + key + '"><span class="check"></span><span>' + H.METRICS[key].label + '</span></label>';
+        const label = esc(metricLabel(key));
+        return '<label class="metric-toggle"><input type="checkbox" role="switch" aria-checked="false" aria-label="' + label + '" data-metric="' + key + '"><span class="check" aria-hidden="true"></span><span>' + label + '</span></label>';
       }).join("");
     }
 
@@ -628,9 +672,9 @@
   }
 
   function csvText() {
-    if (!state.csvLog) return "Logging is off.";
-    if (!csvPath) return "Starting log…";
-    return "Saving to " + csvPath;
+    if (!state.csvLog) return t("system.csvOff");
+    if (!csvPath) return t("system.csvStarting");
+    return t("system.csvSaving", { path: csvPath });
   }
 
   function updateActiveChip() {
@@ -640,7 +684,9 @@
     chip.hidden = !activeGame;
     clear.hidden = !activeGame;
     if (activeGame) {
-      chip.textContent = activeGame.name + (activeProfileId ? " · profile active" : " · detected");
+      chip.textContent = activeProfileId
+        ? t("profiles.profileActive", { name: activeGame.name })
+        : t("profiles.detected", { name: activeGame.name });
       chip.title = activeGame.exe || activeGame.name;
     }
   }
@@ -648,10 +694,11 @@
   function renderSettingsUI() {
     if (IS_OVERLAY) return;
 
+    applyLanguage(false);
     document.body.classList.toggle("reduce-motion", state.reduceMotion === true);
 
     const count = visibleKeys(state.show, 0).length;
-    const presetName = state.preset === "custom" ? "Custom" : (H.PRESETS[state.preset] || H.PRESETS.essential).name;
+    const currentPreset = presetName(state.preset);
 
     for (let i = 0; i < ui.presetButtons.length; i++) {
       const active = ui.presetButtons[i].dataset.preset === state.preset;
@@ -706,37 +753,42 @@
     const scaleRange = $("scaleRange");
     syncValue(scaleRange, state.scale);
     setVar(scaleRange, "--fill", (((state.scale - H.SCALE_MIN) / (H.SCALE_MAX - H.SCALE_MIN)) * 100).toFixed(1) + "%");
+    if (scaleRange) scaleRange.setAttribute("aria-valuetext", state.scale + "%");
     setText($("scaleOutput"), state.scale + "%");
     const opacityRange = $("opacityRange");
     syncValue(opacityRange, state.opacity);
     setVar(opacityRange, "--fill", (((state.opacity - H.OPACITY_MIN) / (H.OPACITY_MAX - H.OPACITY_MIN)) * 100).toFixed(1) + "%");
+    if (opacityRange) opacityRange.setAttribute("aria-valuetext", state.opacity + "%");
     setText($("opacityOutput"), state.opacity + "%");
 
     if ($("accentPicker")) $("accentPicker").value = state.accent;
     if ($("secondPicker")) $("secondPicker").value = state.second;
 
-    setText($("layoutHint"), presetName + " · " + count + (count === 1 ? " row" : " rows"));
-    setText($("readingCount"), count + " of 10 shown");
-    setText($("skinHint"), nameOf(H.SKINS, state.skin));
-    const paletteName = activePalette ? nameOf(H.PALETTES, activePalette) : "Custom";
-    setText($("paletteHint"), paletteName);
-    setText($("canvasPresetLabel"), presetName);
-    setText($("canvasCornerLabel"), nameOf(H.CORNERS, state.corner));
-    setText($("canvasRowCount"), count + " rows · " + state.scale + "%");
-    setText($("railPresetHint"), count + " readings");
-    setText($("railProfileName"), presetName + " layout");
-    setText($("hwPoll"), pollLabel(state.pollInterval));
-
     const hotkeyButton = $("hotkeyButton");
+    setText($("layoutHint"), currentPreset + " · " + count + " " + (count === 1 ? t("studio.rowOne") : t("studio.rowMany")));
+    setText($("readingCount"), t("studio.readingCount", { n: count }));
+    setText($("skinHint"), nameOf(H.SKINS, state.skin));
+    const paletteName = activePalette ? nameOf(H.PALETTES, activePalette) : t("preset.custom");
+    setText($("paletteHint"), paletteName);
+    setText($("canvasPresetLabel"), currentPreset);
+    setText($("canvasCornerLabel"), cornerName(state.corner));
+    setText($("canvasRowCount"), t("studio.rows", { n: count, scale: state.scale }));
+    setText($("railPresetHint"), t("dash.readingsCount", { n: count }));
+    setText($("railProfileName"), t("dash.layoutSuffix", { name: currentPreset }));
+    setText($("hwPoll"), pollLabel(state.pollInterval));
+    setText($("aboutVersion"), t("system.aboutVersion", { version: APP_VERSION }));
+    setText($("versionLabel"), APP_VERSION);
+
     if (hotkeyButton) {
-      setText(hotkeyButton, hotkeyCapture ? "Press keys…" : state.hotkey.label);
+      setText(hotkeyButton, hotkeyCapture ? t("system.hotkeyPress") : state.hotkey.label);
       hotkeyButton.classList.toggle("is-capturing", hotkeyCapture);
+      hotkeyButton.setAttribute("aria-label", t("system.hotkey") + ": " + (hotkeyCapture ? t("system.hotkeyPress") : state.hotkey.label));
     }
     const hotkeyHint = $("hotkeyHint");
     if (hotkeyHint) {
       setText(hotkeyHint, hotkeyCapture
-        ? "Press a function key, or hold Ctrl, Alt or Shift with a key. Esc cancels."
-        : "Works in game. Modifier keys or F1–F24.");
+        ? t("system.hotkeyCapture")
+        : t("system.hotkeyHint"));
     }
 
     const csvNode = $("csvPath");
@@ -745,6 +797,9 @@
       csvNode.classList.toggle("is-on", state.csvLog === true);
       csvNode.title = csvText();
     }
+    const languageSelect = $("languageSelect");
+    if (languageSelect) syncValue(languageSelect, state.lang);
+    renderUpdateState();
     updateActiveChip();
   }
 
@@ -774,7 +829,7 @@
     const grid = $("profilesGrid");
     if (!grid) return;
     if (!state.profiles.length) {
-      grid.innerHTML = '<div class="card" style="grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px">No profiles yet. Save the current look for a game below.</div>';
+      grid.innerHTML = '<div class="card profile-empty">' + esc(t("profiles.none")) + '</div>';
       seenProfiles = {};
       lastRenderedActive = activeProfileId;
       updateActiveChip();
@@ -789,17 +844,17 @@
         '<div class="profile-art">' +
           '<span class="profile-tag">' + esc(p.tag) + '</span>' +
           (active
-            ? '<span class="profile-active-flag"><i></i>Active</span>'
-            : '<button type="button" class="profile-delete" data-delete="' + esc(p.id) + '" aria-label="Delete ' + esc(p.name) + '"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>') +
-          '<span class="profile-monogram">' + esc(initials(p.name)) + '</span>' +
+            ? '<span class="profile-active-flag"><i aria-hidden="true"></i>' + esc(t("profiles.active")) + '</span>'
+            : '<button type="button" class="profile-delete" data-delete="' + esc(p.id) + '" aria-label="' + esc(t("profiles.delete", { name: p.name })) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>') +
+          '<span class="profile-monogram" aria-hidden="true">' + esc(initials(p.name)) + '</span>' +
         '</div>' +
         '<div class="profile-body">' +
           '<div class="profile-title-row"><b>' + esc(p.name) + '</b></div>' +
           '<span class="profile-exe">' + esc(p.exe) + '</span>' +
-          '<div class="profile-meta"><span>' + esc(nameOf(H.SKINS, p.skin)) + '</span><span>' + esc(nameOf(H.PRESETS, p.preset)) + '</span><span>' + esc(nameOf(H.CORNERS, p.corner)) + '</span><span>' + esc(nameOf(H.CHART_MODES, p.chart)) + '</span></div>' +
+          '<div class="profile-meta"><span>' + esc(nameOf(H.SKINS, p.skin)) + '</span><span>' + esc(presetName(p.preset)) + '</span><span>' + esc(cornerName(p.corner)) + '</span><span>' + esc(chartName(p.chart)) + '</span></div>' +
           '<div class="profile-actions">' +
-            '<div class="profile-swatches"><i style="--sw:' + p.accent + '"></i><i style="--sw:' + p.second + '"></i></div>' +
-            '<button type="button" class="profile-apply" data-apply="' + esc(p.id) + '">' + (active ? "Live now" : "Preview look") + '</button>' +
+            '<div class="profile-swatches" aria-hidden="true"><i style="--sw:' + p.accent + '"></i><i style="--sw:' + p.second + '"></i></div>' +
+            '<button type="button" class="profile-apply" data-apply="' + esc(p.id) + '" aria-pressed="' + (active ? "true" : "false") + '">' + esc(active ? t("profiles.liveNow") : t("profiles.previewLook")) + '</button>' +
           '</div>' +
         '</div>' +
       '</article>';
@@ -827,7 +882,7 @@
     persist();
     refreshLook();
     renderProfiles();
-    if (!fromGame) showToast(p.name + " look loaded.", "ok");
+    if (!fromGame) showToast(t("toast.profileLoaded", { name: p.name }), "ok");
     return true;
   }
 
@@ -843,7 +898,7 @@
     persist();
     refreshLook();
     renderProfiles();
-    if (!silent) showToast("Preview ended. Your own look is back.");
+    if (!silent) showToast(t("toast.profileEnded"));
   }
 
   function deleteProfile(id) {
@@ -858,22 +913,21 @@
     persist();
     renderProfiles();
     refreshLook();
-    showToast("Profile removed: " + p.name);
+    showToast(t("toast.profileRemoved", { name: p.name }));
   }
 
   function onGameActivity(payload) {
     if (!payload || typeof payload !== "object") return;
     if (payload.active && payload.exclusive) {
-      showToast("Exclusive fullscreen detected. Switch the game to borderless to see the strip.", "error");
+      showToast(t("toast.exclusive"), "error");
     }
     if (payload.active) {
       const exe = typeof payload.exe === "string" ? payload.exe.toLowerCase() : "";
       if (exe && state.autoProfiles) {
-        for (let i = 0; i < state.profiles.length; i++) {
-          if (state.profiles[i].exe === exe) {
-            applyProfile(state.profiles[i].id, true);
-            return;
-          }
+        const match = H.findProfileByExe(state.profiles, exe);
+        if (match) {
+          applyProfile(match.id, true);
+          return;
         }
         activeProfileId = null;
         activeGame = { exe: exe, name: exe, auto: true };
@@ -947,7 +1001,7 @@
     persist();
     syncFpsWanted();
     refreshLook();
-    showToast(H.PRESETS[id].name + " layout applied.", "ok");
+    showToast(t("toast.presetApplied", { name: presetName(id) }), "ok");
   }
 
   function setMetric(key, enabled) {
@@ -955,7 +1009,7 @@
     if (!enabled && visibleKeys(state.show, 0).length <= 1) {
       const input = ui.metricInputs.find(function (node) { return node.dataset.metric === key; });
       syncCheck(input, true);
-      showToast("Keep at least one reading on the strip.");
+      showToast(t("toast.keepOne"));
       return;
     }
     state.show[key] = enabled;
@@ -971,7 +1025,7 @@
     });
     syncFpsWanted();
     changeLook();
-    showToast("Strip look reset to Liquid defaults.", "ok");
+    showToast(t("toast.lookReset"), "ok");
   }
 
   function setPoll(ms) {
@@ -985,7 +1039,7 @@
     updateStripValues();
     schedulePreviewScale();
     restartPolling();
-    showToast("Refreshing every " + pollLabel(ms) + ".", "ok");
+    showToast(t("toast.refreshing", { rate: pollLabel(ms) }), "ok");
   }
 
   async function setCsv(enabled, quiet) {
@@ -994,13 +1048,13 @@
       csvPath = enabled ? "%LOCALAPPDATA%\\AMDLiquidHUD\\logs\\readings-<time>.csv" : "";
       persist();
       renderSettingsUI();
-      if (!quiet) showToast(enabled ? "CSV logging is available in the desktop app." : "CSV logging off.");
+      if (!quiet) showToast(enabled ? t("toast.csvAvailable") : t("toast.csvOff"));
       return;
     }
     const result = await call("set_csv_log", { enabled: enabled });
     if (!result.ok) {
       syncCheck($("csvToggle"), state.csvLog);
-      showToast(typeof result.error === "string" ? result.error : "Could not change the CSV log.", "error");
+      showToast(typeof result.error === "string" ? result.error : t("toast.csvError"), "error");
       return;
     }
     state.csvLog = enabled;
@@ -1008,7 +1062,7 @@
     persist();
     renderSettingsUI();
     if (!quiet) {
-      showToast(enabled ? "Logging readings to " + (csvPath || "a new CSV file") + "." : "CSV logging off.", "ok");
+      showToast(enabled ? (csvPath ? t("toast.csvOn", { path: csvPath }) : t("toast.csvOnNew")) : t("toast.csvOff"), "ok");
     }
   }
 
@@ -1017,11 +1071,17 @@
     persist();
     if (TAURI) await invokeValue("set_click_through", { enabled: enabled });
     renderSettingsUI();
+    // One-time hint the first time click-through is switched on.
+    if (enabled && !state.clickThroughHint) {
+      state.clickThroughHint = true;
+      persist();
+      showToast(t("toast.clickThroughOn"), "ok");
+    }
   }
 
   async function toggleClickThroughByKey() {
     await setClickThrough(!state.clickThrough);
-    showToast(state.clickThrough ? "Strip is click-through. Ctrl + Alt + H recovers the cursor." : "Click-through is off.", "ok");
+    showToast(state.clickThrough ? t("toast.clickThroughOn") : t("toast.clickThroughOff"), "ok");
   }
 
   async function setAutoOverlay(enabled) {
@@ -1029,21 +1089,21 @@
     persist();
     if (TAURI) await invokeValue("set_game_switch", { enabled: enabled });
     renderSettingsUI();
-    showToast(enabled ? "Strip will show over running games." : "Strip will stay hidden until you toggle it.");
+    showToast(enabled ? t("toast.autoOverlayOn") : t("toast.autoOverlayOff"));
   }
 
   function cycleCorner() {
     const index = H.CORNERS.findIndex(function (c) { return c.id === state.corner; });
     state.corner = H.CORNERS[(index + 1) % H.CORNERS.length].id;
     changeLook();
-    showToast("Anchor: " + nameOf(H.CORNERS, state.corner) + ".", "ok");
+    showToast(t("toast.anchor", { name: cornerName(state.corner) }), "ok");
   }
 
   function cycleSkin() {
     const index = H.SKINS.findIndex(function (s) { return s.id === state.skin; });
     state.skin = H.SKINS[(index + 1) % H.SKINS.length].id;
     changeLook();
-    showToast("Style: " + nameOf(H.SKINS, state.skin) + ".", "ok");
+    showToast(t("toast.style", { name: nameOf(H.SKINS, state.skin) }), "ok");
   }
 
   async function refreshAutostart() {
@@ -1061,7 +1121,7 @@
       state.startWithWindows = enabled;
       persist();
       renderSettingsUI();
-      showToast("Start with Windows works in the installed desktop app.");
+      showToast(t("toast.autostartDesktop"));
       return;
     }
     const toggle = $("autostartToggle");
@@ -1070,18 +1130,18 @@
     if (toggle) toggle.disabled = false;
     if (!result.ok) {
       syncCheck(toggle, state.startWithWindows);
-      showToast(typeof result.error === "string" ? result.error : "Could not change startup.", "error");
+      showToast(typeof result.error === "string" ? result.error : t("toast.autostartError"), "error");
       return;
     }
     if (result.value === "asked") {
-      showToast("Approve the Windows prompt. The switch updates when it finishes.", "ok");
+      showToast(t("toast.autostartAsk"), "ok");
       [1400, 3500, 7000].forEach(function (delay) { setTimeout(refreshAutostart, delay); });
       return;
     }
     state.startWithWindows = enabled;
     persist();
     renderSettingsUI();
-    showToast(enabled ? "AMD Liquid HUD starts with Windows." : "AMD Liquid HUD no longer starts with Windows.", "ok");
+    showToast(enabled ? t("toast.autostartOn") : t("toast.autostartOff"), "ok");
   }
 
   async function syncBackendOnBoot() {
@@ -1115,11 +1175,13 @@
       invokeValue("set_game_switch", { enabled: true });
       invokeValue("set_fps_wanted", { enabled: true });
     }
+    appliedLang = null;
+    applyLanguage(true);
     switchTab("dashboard", true);
     refreshLook();
     renderProfiles();
     restartPolling();
-    showToast("Everything reset to defaults. Startup setting kept.", "ok");
+    showToast(t("toast.resetAll"), "ok");
   }
 
   async function finishHotkeyCapture(candidate) {
@@ -1128,14 +1190,14 @@
     if (TAURI) {
       const result = await call("set_hotkey", { vk: candidate.vk, ctrl: candidate.ctrl, alt: candidate.alt, shift: candidate.shift });
       if (!result.ok) {
-        showToast(typeof result.error === "string" ? result.error : "That hotkey is not available.", "error");
+        showToast(typeof result.error === "string" ? result.error : t("toast.hotkeyError"), "error");
         return;
       }
     }
     state.hotkey = candidate;
     persist();
     renderSettingsUI();
-    showToast("Toggle hotkey set to " + candidate.label + ".", "ok");
+    showToast(t("toast.hotkeySet", { label: candidate.label }), "ok");
   }
 
   function stopHotkeyCapture() {
@@ -1169,24 +1231,269 @@
     return parts.join(" + ");
   }
 
+  /* -------------------------- guide and dialogs -------------------------- */
+
+  function guideFocusable() {
+    const card = $("guideCard");
+    if (!card) return [];
+    return Array.prototype.slice.call(card.querySelectorAll("button, [href], input, select, [tabindex]:not([tabindex='-1'])"))
+      .filter(function (node) { return !node.disabled && node.offsetParent !== null; });
+  }
+
+  function openGuide() {
+    if (IS_OVERLAY) return;
+    const backdrop = $("guideBackdrop");
+    if (!backdrop) return;
+    lastFocusedBeforeGuide = document.activeElement;
+    guideOpen = true;
+    backdrop.hidden = false;
+    const close = $("guideCloseButton");
+    if (close) close.focus();
+  }
+
+  function closeGuide() {
+    const backdrop = $("guideBackdrop");
+    if (!backdrop) return;
+    guideOpen = false;
+    backdrop.hidden = true;
+    if (!state.onboarded) {
+      state.onboarded = true;
+      persist();
+    }
+    if (lastFocusedBeforeGuide && typeof lastFocusedBeforeGuide.focus === "function") {
+      lastFocusedBeforeGuide.focus();
+    }
+    lastFocusedBeforeGuide = null;
+  }
+
+  async function showStripFromGuide() {
+    closeGuide();
+    if (TAURI) {
+      await invokeValue("toggle_overlay");
+      showToast(t("toast.stripShown"), "ok");
+    } else {
+      switchTab("overlay", false);
+      showToast(t("toast.stripDemo"));
+    }
+  }
+
+  /* ------------------------- updates and diagnostics ---------------------- */
+
+  function renderUpdateState() {
+    if (IS_OVERLAY) return;
+    const note = $("updateNote");
+    const badge = $("updateBadge");
+    const link = $("updateLink");
+    const button = $("checkUpdateButton");
+    if (button) button.disabled = updateBusy;
+    if (badge) {
+      const newer = !!(updateInfo && updateInfo.newer);
+      badge.hidden = !newer;
+      badge.title = newer ? t("update.badge", { version: updateInfo.latest }) : "";
+      const tab = $("tabSystem");
+      if (tab) tab.setAttribute("aria-label", newer ? t("update.badge", { version: updateInfo.latest }) : t("tab.system"));
+    }
+    if (note) {
+      let text;
+      if (updateBusy) text = t("update.checking");
+      else if (!updateInfo) text = t("update.idle");
+      else if (updateInfo.newer) text = t("update.available", { version: updateInfo.latest });
+      else if (updateInfo.latest) text = t("update.upToDate", { version: APP_VERSION });
+      else text = t("update.error");
+      setText(note, text);
+      note.dataset.tone = updateInfo && updateInfo.newer ? "update" : "";
+    }
+    if (link && updateInfo) {
+      link.hidden = false;
+      link.href = updateInfo.url || RELEASES_URL;
+    }
+  }
+
+  async function checkForUpdates() {
+    if (updateBusy) return;
+    updateBusy = true;
+    renderUpdateState();
+    try {
+      if (typeof fetch !== "function") throw new Error("no fetch");
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller ? setTimeout(function () { controller.abort(); }, 12000) : null;
+      let data = null;
+      try {
+        const response = await fetch("https://api.github.com/repos/Styxiasy/AMD-Liquid-HUD/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" },
+          cache: "no-store",
+          signal: controller ? controller.signal : undefined
+        });
+        if (response && response.ok) data = await response.json();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      updateInfo = H.updateFromRelease(APP_VERSION, data);
+    } catch (error) {
+      updateInfo = { latest: "", url: RELEASES_URL, newer: false, checked: false };
+    } finally {
+      updateBusy = false;
+      renderUpdateState();
+    }
+  }
+
+  function platformText() {
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    if (/Windows NT 10\.0/.test(ua)) return "Windows 10/11 (Windows NT 10.0)";
+    if (/Windows NT 6\.3/.test(ua)) return "Windows 8.1";
+    if (/Windows NT 6\.1/.test(ua)) return "Windows 7";
+    if (/Windows/.test(ua)) return "Windows";
+    if (/Mac OS X|Macintosh/.test(ua)) return "macOS";
+    if (/Linux/.test(ua)) return "Linux";
+    return "Unknown";
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function legacyCopy(text) {
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function copyDiagnostics() {
+    if (IS_OVERLAY) return;
+    let native = "";
+    if (TAURI) native = await invokeValue("diagnostics_info");
+    const text = H.buildDiagnostics({
+      appVersion: APP_VERSION,
+      platform: platformText(),
+      language: state.lang,
+      source: stats.source,
+      gpu: stats.gpu_name,
+      cpu: stats.cpu_name,
+      settings: { scale: state.scale, opacity: state.opacity, pollInterval: state.pollInterval, profileCount: state.profiles.length }
+    }) + (native ? "\n" + native : "");
+    const ok = await copyText(text);
+    showToast(ok ? t("toast.diagnosticsCopied") : t("toast.diagnosticsError"), ok ? "ok" : "error");
+  }
+
+  function exportSettingsFile() {
+    if (IS_OVERLAY) return;
+    try {
+      const blob = new Blob([H.exportSettings(state)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "amd-liquid-hud-settings.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      showToast(t("toast.exported"), "ok");
+    } catch (error) {
+      showToast(t("toast.importError"), "error");
+    }
+  }
+
+  async function applyImportedSettings(text) {
+    const result = H.importSettings(text);
+    if (!result.ok) {
+      showToast(t("toast.importError"), "error");
+      return;
+    }
+    const imported = result.settings;
+    const keepStart = state.startWithWindows;
+    Object.keys(imported).forEach(function (key) {
+      if (key === "show" || key === "hotkey") state[key] = Object.assign({}, imported[key]);
+      else if (key === "profiles") state[key] = imported.profiles.map(function (p) { return Object.assign({}, p); });
+      else state[key] = imported[key];
+    });
+    state.startWithWindows = keepStart;
+    state.onboarded = true;
+    activeProfileId = null;
+    activeGame = null;
+    autoBaseLook = null;
+    appliedLang = null;
+    applyLanguage(true);
+    persist();
+    switchTab(state.tab, true);
+    renderProfiles();
+    refreshLook();
+    restartPolling();
+    if (TAURI) {
+      await invokeValue("set_hotkey", { vk: state.hotkey.vk, ctrl: state.hotkey.ctrl, alt: state.hotkey.alt, shift: state.hotkey.shift });
+      await invokeValue("set_click_through", { enabled: state.clickThrough });
+      await invokeValue("set_game_switch", { enabled: state.autoOverlay });
+      await invokeValue("set_fps_wanted", { enabled: state.show.fps === true });
+      if (state.csvLog) setCsv(true, true); else setCsv(false, true);
+    }
+    showToast(t("toast.imported"), "ok");
+  }
+
+  function changeLanguage(lang) {
+    if (!I18N || !H.LANGUAGES.includes(lang) || lang === state.lang) return;
+    state.lang = lang;
+    persist();
+    applyLanguage(true);
+    renderSettingsUI();
+    renderDashboard();
+    renderProfiles();
+    renderAgo();
+    showToast(t("toast.languageChanged"), "ok");
+  }
+
   function onKeyDown(event) {
+    if (guideOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeGuide();
+        return;
+      }
+      if (event.key === "Tab") {
+        const items = guideFocusable();
+        if (items.length) {
+          const first = items[0];
+          const last = items[items.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }
+      return;
+    }
     if (hotkeyCapture) {
       event.preventDefault();
       event.stopPropagation();
       if (event.key === "Escape") {
         stopHotkeyCapture();
-        showToast("Hotkey capture cancelled.");
+        showToast(t("toast.hotkeyCancel"));
         return;
       }
       if (event.key === "Control" || event.key === "Shift" || event.key === "Alt" || event.key === "Meta") return;
       const vk = keyToVk(event);
       if (vk === null) {
-        showToast("That key is not supported. Use F1–F24 or a letter, number or symbol with a modifier.", "error");
+        showToast(t("toast.hotkeyUnsupported"), "error");
         return;
       }
       const isFunctionKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(event.key);
       if (!event.ctrlKey && !event.altKey && !event.shiftKey && !isFunctionKey) {
-        showToast("Use F1–F24 alone, or hold Ctrl, Alt or Shift with this key.", "error");
+        showToast(t("toast.hotkeyModifier"), "error");
         return;
       }
       finishHotkeyCapture({
@@ -1242,7 +1549,7 @@
           backendFailures += 1;
           next = H.emptyStats();
           if (backendFailures === 1 && !IS_OVERLAY) {
-            showToast("Hardware readings are unavailable. Check the desktop app logs.", "error");
+            showToast(t("toast.telemetryUnavailable"), "error");
           }
         }
       }
@@ -1298,6 +1605,7 @@
       const active = tabs[i].dataset.tab === tab;
       tabs[i].classList.toggle("is-active", active);
       tabs[i].setAttribute("aria-selected", active ? "true" : "false");
+      tabs[i].setAttribute("tabindex", active ? "0" : "-1");
     }
     if (!initial) persist();
     if (tab === "profiles") renderProfiles();
@@ -1320,16 +1628,66 @@
     document.querySelectorAll(".tab").forEach(function (button) {
       button.addEventListener("click", function () { switchTab(button.dataset.tab, false); });
     });
+    const tablist = document.querySelector(".tabs");
+    if (tablist) {
+      tablist.addEventListener("keydown", function (event) {
+        const tabs = Array.prototype.slice.call(tablist.querySelectorAll(".tab"));
+        const index = tabs.indexOf(document.activeElement);
+        if (index === -1) return;
+        const rtl = document.documentElement.dir === "rtl";
+        let next = index;
+        if (event.key === "ArrowRight") next = rtl ? (index - 1 + tabs.length) % tabs.length : (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = rtl ? (index + 1) % tabs.length : (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "ArrowDown") next = (index + 1) % tabs.length;
+        else if (event.key === "ArrowUp") next = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        const target = tabs[next];
+        target.focus();
+        switchTab(target.dataset.tab, false);
+      });
+    }
 
     $("minimizeButton").addEventListener("click", function () {
       if (TAURI) invokeValue("minimize_overlay");
-      else showToast("Window controls work in the desktop app.");
+      else showToast(t("toast.windowDesktop"));
     });
     $("closeButton").addEventListener("click", function () {
       if (TAURI) invokeValue("close_overlay");
-      else showToast("Close works in the desktop app.");
+      else showToast(t("toast.windowDesktop"));
     });
     $("openStudioButton").addEventListener("click", function () { switchTab("overlay", false); });
+
+    const guideBackdrop = $("guideBackdrop");
+    if (guideBackdrop) {
+      guideBackdrop.addEventListener("mousedown", function (event) {
+        if (event.target === guideBackdrop) closeGuide();
+      });
+    }
+    if ($("guideCloseButton")) $("guideCloseButton").addEventListener("click", closeGuide);
+    if ($("guideTestButton")) $("guideTestButton").addEventListener("click", showStripFromGuide);
+    if ($("showGuideButton")) $("showGuideButton").addEventListener("click", openGuide);
+
+    if ($("checkUpdateButton")) $("checkUpdateButton").addEventListener("click", checkForUpdates);
+    if ($("updateLink")) $("updateLink").addEventListener("click", function (event) {
+      if (!TAURI) return;
+      event.preventDefault();
+      invokeValue("open_url", { url: this.href });
+    });
+    if ($("languageSelect")) $("languageSelect").addEventListener("change", function (event) { changeLanguage(event.target.value); });
+    if ($("copyDiagnosticsButton")) $("copyDiagnosticsButton").addEventListener("click", copyDiagnostics);
+    if ($("exportButton")) $("exportButton").addEventListener("click", exportSettingsFile);
+    if ($("importButton") && $("importFile")) {
+      $("importButton").addEventListener("click", function () { $("importFile").click(); });
+      $("importFile").addEventListener("change", function (event) {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = "";
+        if (!file) return;
+        file.text().then(applyImportedSettings).catch(function () { showToast(t("toast.importError"), "error"); });
+      });
+    }
 
     $("presetControl").addEventListener("click", function (event) {
       const button = event.target.closest("[data-preset]");
@@ -1402,7 +1760,7 @@
     $("autoProfiles").addEventListener("change", function (event) {
       state.autoProfiles = event.target.checked;
       persist();
-      showToast(state.autoProfiles ? "Game profiles switch on automatically." : "Automatic profile switching is off.");
+      showToast(state.autoProfiles ? t("toast.profilesAutoOn") : t("toast.profilesAutoOff"));
     });
     $("clearActiveGame").addEventListener("click", function () { clearActiveGame(false, false); });
     $("profilesGrid").addEventListener("click", function (event) {
@@ -1428,17 +1786,17 @@
       const exe = exeInput.value.trim().toLowerCase();
       const name = nameInput.value.trim() || exe.replace(/\.exe$/i, "");
       if (!/^[a-z0-9][a-z0-9._ -]{0,63}\.exe$/i.test(exe)) {
-        showToast("Executable name must look like game.exe.", "error");
+        showToast(t("toast.exeFormat"), "error");
         exeInput.focus();
         return;
       }
       if (state.profiles.some(function (p) { return p.exe === exe; })) {
-        showToast("A profile for " + exe + " already exists.", "error");
+        showToast(t("toast.exeExists", { exe: exe }), "error");
         exeInput.focus();
         return;
       }
       if (state.profiles.length >= 30) {
-        showToast("The profile list is full (30 maximum).", "error");
+        showToast(t("toast.profilesFull"), "error");
         return;
       }
       let id = "p" + Date.now().toString(36);
@@ -1452,7 +1810,7 @@
       persist();
       renderProfiles();
       event.target.reset();
-      showToast("Profile saved for " + name + ".", "ok");
+      showToast(t("toast.profileSaved", { name: name }), "ok");
     });
 
     $("pollControl").addEventListener("click", function (event) {
@@ -1467,14 +1825,14 @@
       state.reduceMotion = event.target.checked;
       persist();
       renderSettingsUI();
-      showToast(state.reduceMotion ? "Motion reduced." : "Motion restored.");
+      showToast(state.reduceMotion ? t("toast.motionReduced") : t("toast.motionRestored"));
     });
 
     $("hotkeyButton").addEventListener("click", function () {
       if (hotkeyCapture) { stopHotkeyCapture(); return; }
       hotkeyCapture = true;
       renderSettingsUI();
-      showToast("Press the new toggle hotkey. Esc cancels.");
+      showToast(t("toast.hotkeyPrompt"));
     });
 
     $("resetButton").addEventListener("click", function () {
@@ -1482,19 +1840,19 @@
       if (!resetArmed) {
         resetArmed = true;
         button.classList.add("is-armed");
-        button.textContent = "Click again to confirm";
+        button.textContent = t("system.resetConfirm");
         clearTimeout(resetTimer);
         resetTimer = setTimeout(function () {
           resetArmed = false;
           button.classList.remove("is-armed");
-          button.textContent = "Reset";
+          button.textContent = t("system.reset");
         }, 5000);
         return;
       }
       resetArmed = false;
       clearTimeout(resetTimer);
       button.classList.remove("is-armed");
-      button.textContent = "Reset";
+      button.textContent = t("system.reset");
       resetEverything();
     });
 
@@ -1513,7 +1871,7 @@
         state.clickThrough = false;
         persist();
         renderSettingsUI();
-        showToast("Cursor recovered. Click-through is now off.", "ok");
+        showToast(t("toast.cursorRecovered"), "ok");
       }).catch(function () {});
       LISTEN("game-activity", function (event) { onGameActivity(event.payload); }).catch(function () {});
       return;
@@ -1558,6 +1916,7 @@
     bindEvents();
     bindTauriEvents();
     applyRootSecond();
+    applyLanguage(true);
     switchTab(activeTab, true);
     renderProfiles();
     refreshLook();
@@ -1567,6 +1926,9 @@
     if (TAURI) {
       syncBackendOnBoot();
       setTimeout(sendOverlayNow, 30);
+    }
+    if (!state.onboarded) {
+      setTimeout(openGuide, 250);
     }
   }
 
