@@ -727,7 +727,7 @@
     return (light + 0.05) / (dark + 0.05);
   }
 
-  function lookForOverlay(settings) {
+  function lookForOverlay(settings, hot) {
     return {
       version: 4,
       show: Object.assign({}, settings.show),
@@ -735,6 +735,7 @@
       skin: settings.skin,
       accent: settings.accent,
       second: settings.second,
+      hot: isHex(hot) ? hot : "",
       chart: settings.chart,
       opacity: settings.opacity,
       scale: settings.scale,

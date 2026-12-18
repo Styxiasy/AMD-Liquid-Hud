@@ -243,7 +243,7 @@
   /* Follows the graphics card maker while autoTheme is on and no game profile
      is active. A manual palette or custom colour turns autoTheme off. */
   function activeGpuTheme() {
-    if (IS_OVERLAY || !state.autoTheme || activeProfileId) return null;
+    if ((IS_OVERLAY && TAURI) || !state.autoTheme || activeProfileId) return null;
     if (!stats || stats.source === "UNAVAILABLE") return null;
     return H.gpuThemeFor(stats.gpu_name);
   }
@@ -257,10 +257,14 @@
     persist();
   }
 
-  function displayAccent() {
+  function activeHot() {
     const theme = activeGpuTheme();
+    return theme ? theme.hot : (H.isHex(state.hot) ? state.hot : "#ff2d1f");
+  }
+
+  function displayAccent() {
     if (!state.reactive) return state.accent;
-    return H.accentFor(state.accent, heatNow, theme ? theme.hot : "#ff2d1f");
+    return H.accentFor(state.accent, heatNow, activeHot());
   }
 
   function applyRootAccent(accent) {
@@ -980,13 +984,13 @@
     clearTimeout(overlayPushTimer);
     overlayPushTimer = setTimeout(function () {
       overlayPushTimer = null;
-      invokeValue("sync_settings", { json: JSON.stringify(H.lookForOverlay(state)) });
+      invokeValue("sync_settings", { json: JSON.stringify(H.lookForOverlay(state, activeHot())) });
     }, 70);
   }
 
   function sendOverlayNow() {
     if (IS_OVERLAY || !TAURI) return;
-    invokeValue("sync_settings", { json: JSON.stringify(H.lookForOverlay(state)) });
+    invokeValue("sync_settings", { json: JSON.stringify(H.lookForOverlay(state, activeHot())) });
   }
 
   function syncFpsWanted() {
@@ -1904,7 +1908,9 @@
     }
     LISTEN("settings-changed", function (event) {
       try {
-        const incoming = H.sanitizeSettings(JSON.parse(event.payload));
+        const parsed = JSON.parse(event.payload);
+        const incoming = H.sanitizeSettings(parsed);
+        state.hot = H.isHex(parsed && parsed.hot) ? parsed.hot : "";
         LOOK_KEYS.forEach(function (key) {
           state[key] = key === "show" ? Object.assign({}, incoming.show) : incoming[key];
         });

@@ -162,7 +162,22 @@ test("legacy per-game profile objects are adopted safely", () => {
 
 test("the overlay look contains only fields the strip needs", () => {
   const look = H.lookForOverlay(H.defaultSettings());
-  assert.deepEqual(Object.keys(look).sort(), ["accent", "blur", "chart", "corner", "opacity", "reactive", "scale", "second", "show", "skin", "version"]);
+  assert.deepEqual(Object.keys(look).sort(), ["accent", "blur", "chart", "corner", "hot", "opacity", "reactive", "scale", "second", "show", "skin", "version"]);
+});
+
+test("the overlay uses the same NVIDIA hot colour as the dashboard at high load", () => {
+  const settings = H.defaultSettings();
+  const theme = H.gpuThemeFor("NVIDIA GeForce RTX 4070");
+  settings.accent = theme.accent;
+  settings.second = theme.second;
+  const look = H.lookForOverlay(settings, theme.hot);
+  assert.equal(look.hot, theme.hot);
+  const dashboard = H.accentFor(theme.accent, 1, theme.hot);
+  const overlay = H.accentFor(look.accent, 1, look.hot || "#ff2d1f");
+  assert.equal(overlay, dashboard);
+  const rgb = H.hexToRgb(overlay);
+  assert.ok(rgb[1] > rgb[0] && rgb[1] > rgb[2], "overlay high-load accent left the green range");
+  assert.equal(H.lookForOverlay(settings, "bad").hot, "");
 });
 
 test("demo readings are deterministic, finite and realistic", () => {
