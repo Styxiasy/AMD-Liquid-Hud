@@ -12,6 +12,7 @@ mod csvlog;
 mod fps;
 mod game;
 mod hardware;
+mod nvml;
 mod shell;
 
 /// Runs before the page's own scripts. It does two things the page expects from
@@ -315,8 +316,12 @@ fn diagnostics_info() -> String {
     lines.push(format!("Native build: {}", env!("CARGO_PKG_VERSION")));
     lines.push("Sensor status:".to_string());
     lines.push(format!(
-        "  ADLX (GPU temperature, power, fan): {}",
+        "  ADLX (AMD GPU temperature, power, fan): {}",
         reading(adlx::latest().is_some())
+    ));
+    lines.push(format!(
+        "  NVML (NVIDIA GPU temperature, power, fan): {}",
+        reading(nvml::latest().is_some())
     ));
     lines.push(format!(
         "  CPU temperature (PawnIO): {}",
@@ -510,6 +515,7 @@ pub fn run() {
 
     hardware::start();
     adlx::start();
+    nvml::start();
     cputemp::start();
 
     let app = tauri::Builder::default()
@@ -574,6 +580,7 @@ pub fn run() {
         if matches!(event, tauri::RunEvent::Exit) {
             fps::stop();
             adlx::stop();
+            nvml::stop();
             game::stop();
             cputemp::stop();
         }

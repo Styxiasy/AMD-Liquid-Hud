@@ -10,7 +10,7 @@
     return;
   }
   const I18N = window.HudI18n || null;
-  const APP_VERSION = "4.1.0";
+  const APP_VERSION = "4.2.0";
   const RELEASES_URL = "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
 
   const $ = function (id) { return document.getElementById(id); };

@@ -14,10 +14,15 @@
 //   GPU/CPU name  adapter registry DriverDesc, CentralProcessor\0\ProcessorNameString
 //
 // GPU temperature, hotspot, board power, fan speed and the GPU/VRAM clocks have
-// no plain Win32 source. They come from ADLX in adlx.rs, which loads AMD's own
-// user-mode library from the installed driver at runtime. When that library is
-// missing or the card does not report a sensor, the field is left out and the
-// interface draws "--" rather than a made-up number.
+// no plain Win32 source. They come from the graphics vendor's own user-mode
+// library, loaded from the installed driver at runtime: ADLX (amdadlx64.dll)
+// for AMD cards in adlx.rs, and NVML (nvml.dll) for NVIDIA cards in nvml.rs.
+// NVML has no hotspot sensor, so hotspot stays at "--" on NVIDIA cards. When a
+// library is missing or the card does not report a sensor, the field is left
+// out and the interface draws "--" rather than a made-up number.
+//
+// On a hybrid laptop the adapter with the most dedicated memory is chosen, so
+// the discrete card is reported instead of the integrated graphics.
 //
 // CPU temperature is never reported: Windows gives ordinary programs no CPU die
 // temperature, and nothing here would invent one.
@@ -315,33 +320,21 @@ mod platform {
                 let _ = RegCloseKey(key);
             }
 
-            // Adapter subkeys 0000..0005 cover the usual single/hybrid setups.
-            let mut best: Option<(String, Option<u64>)> = None;
-            let mut fallback: Option<(String, Option<u64>)> = None;
-
-            for index in 0..6 {
+            // Adapter subkeys 0000..000b cover the usual single, hybrid and
+            // multi-card setups.
+            let mut candidates: Vec<(String, Option<u64>)> = Vec::new();
+            for index in 0..12 {
                 let path = format!("{}\\{:04}", DISPLAY_CLASS, index);
                 let Some(key) = open_key(&path) else { continue };
                 let desc = read_string(key, "DriverDesc");
                 let memory = read_u64(key, "HardwareInformation.qwMemorySize");
                 let _ = RegCloseKey(key);
-
-                let Some(desc) = desc else { continue };
-                let lower = desc.to_lowercase();
-                if lower.contains("amd") || lower.contains("radeon") {
-                    // An APU's "Radeon Graphics" is often listed before the
-                    // graphics card, so keep the adapter with the most memory.
-                    if best.as_ref().map_or(true, |(_, most)| memory > *most) {
-                        best = Some((desc, memory));
-                    }
-                    continue;
-                }
-                if fallback.is_none() {
-                    fallback = Some((desc, memory));
+                if let Some(desc) = desc {
+                    candidates.push((desc, memory));
                 }
             }
 
-            let chosen = best.or(fallback);
+            let chosen = choose_adapter(&candidates);
             if let Some((name, memory)) = chosen {
                 result.gpu_name = Some(name);
                 result.vram_total_bytes = memory.filter(|bytes| *bytes > 0);
@@ -349,6 +342,53 @@ mod platform {
         }
 
         result
+    }
+
+    /// Returns the graphics vendor for an adapter name, or None for adapters
+    /// that are not a real AMD, NVIDIA or Intel GPU.
+    fn gpu_vendor(name: &str) -> Option<&'static str> {
+        let lower = name.to_ascii_lowercase();
+        if lower.contains("nvidia")
+            || lower.contains("geforce")
+            || lower.contains("quadro")
+            || lower.contains("rtx")
+            || lower.contains("gtx")
+            || lower.contains("titan")
+        {
+            Some("nvidia")
+        } else if lower.contains("amd") || lower.contains("radeon") || lower.contains("ati ") {
+            Some("amd")
+        } else if lower.contains("intel") || lower.contains("iris") || lower.contains("uhd") {
+            Some("intel")
+        } else {
+            None
+        }
+    }
+
+    /// Chooses one adapter. A real GPU with the most dedicated memory wins, so
+    /// a discrete NVIDIA or AMD card beats integrated graphics. When memory is
+    /// missing the first real GPU is kept. If no vendor is recognised, the
+    /// first adapter that is not Microsoft's basic display is used.
+    fn choose_adapter(candidates: &[(String, Option<u64>)]) -> Option<(String, Option<u64>)> {
+        let mut best: Option<&(String, Option<u64>)> = None;
+        for candidate in candidates {
+            if gpu_vendor(&candidate.0).is_none() {
+                continue;
+            }
+            let memory = candidate.1.unwrap_or(0);
+            let best_memory = best.and_then(|chosen| chosen.1).unwrap_or(0);
+            if best.is_none() || memory > best_memory {
+                best = Some(candidate);
+            }
+        }
+        if let Some(chosen) = best {
+            return Some(chosen.clone());
+        }
+        candidates
+            .iter()
+            .find(|(name, _)| !name.to_ascii_lowercase().contains("microsoft"))
+            .or_else(|| candidates.first())
+            .cloned()
     }
 
     /* ---------------- PDH counters ---------------- */
@@ -670,11 +710,48 @@ mod platform {
         let names = names();
         let live = live().lock().map(|guard| guard.clone()).unwrap_or_default();
 
-        let vram_used = live
+        let vendor = gpu_vendor(names.gpu_name.as_deref().unwrap_or(""));
+        // Only ask the library for the selected card's vendor. On an unknown
+        // vendor keep whichever library produced a reading first.
+        let adlx_extras = if vendor == Some("nvidia") {
+            None
+        } else {
+            crate::adlx::latest()
+        };
+        let nvml_extras = if vendor == Some("amd") {
+            None
+        } else {
+            crate::nvml::latest()
+        };
+        let extras = adlx_extras
+            .or_else(|| {
+                nvml_extras.map(|nv| crate::adlx::GpuExtras {
+                    temperature: nv.temperature,
+                    hotspot: None,
+                    power: nv.power,
+                    fan_rpm: nv.fan_rpm,
+                    clock: nv.clock,
+                    vram_clock: nv.vram_clock,
+                })
+            })
+            .unwrap_or_default();
+
+        // Windows counters cover every vendor. NVML is the fallback when a
+        // counter is momentarily silent, and supplies the total memory when
+        // the registry value is missing.
+        let gpu_usage = live
+            .gpu_usage
+            .or_else(|| nvml_extras.and_then(|nv| nv.utilization));
+        let vram_used_bytes = live
             .vram_used_bytes
-            .map(|bytes| (bytes as f64 / GIB * 10.0).round() / 10.0);
-        let vram_total = names
+            .or_else(|| nvml_extras.and_then(|nv| nv.vram_used_bytes));
+        let vram_total_bytes = names
             .vram_total_bytes
+            .or_else(|| nvml_extras.and_then(|nv| nv.vram_total_bytes));
+
+        let vram_used = vram_used_bytes
+            .map(|bytes| (bytes as f64 / GIB * 10.0).round() / 10.0);
+        let vram_total = vram_total_bytes
             .map(|bytes| (bytes as f64 / GIB * 10.0).round() / 10.0);
 
         let cpu_clock = match (live.cpu_perf_pct, names.cpu_max_mhz) {
@@ -691,7 +768,6 @@ mod platform {
 
         let (ram_used, ram_total) = memory();
         let frame = crate::fps::latest();
-        let extras = crate::adlx::latest().unwrap_or_default();
         let round1 = |value: f64| (value * 10.0).round() / 10.0;
 
         HardwareStats {
@@ -700,7 +776,7 @@ mod platform {
                 .gpu_name
                 .clone()
                 .or_else(|| Some("Unknown GPU".to_string())),
-            gpu_usage: live.gpu_usage.map(|value| (value * 10.0).round() / 10.0),
+            gpu_usage: gpu_usage.map(|value| (value * 10.0).round() / 10.0),
             vram_used,
             vram_total,
             cpu_name: names
@@ -781,6 +857,48 @@ mod platform {
                 (instance("0x00000000_0x0000AAAA", 0), 1.0e9),
             ];
             assert_eq!(vram_used_from(&values, None), Some(1_000_000_000));
+        }
+
+        fn adapter(name: &str, gb: Option<u64>) -> (String, Option<u64>) {
+            (name.to_string(), gb.map(|value| value * 1024 * 1024 * 1024))
+        }
+
+        #[test]
+        fn vendor_detection_recognises_the_three_gpu_makers() {
+            assert_eq!(gpu_vendor("NVIDIA GeForce RTX 4070"), Some("nvidia"));
+            assert_eq!(gpu_vendor("AMD Radeon RX 7900 XTX"), Some("amd"));
+            assert_eq!(gpu_vendor("Intel(R) Iris(R) Xe Graphics"), Some("intel"));
+            assert_eq!(gpu_vendor("Microsoft Basic Display Adapter"), None);
+        }
+
+        #[test]
+        fn hybrid_laptop_picks_the_nvidia_card_over_amd_integrated_graphics() {
+            let candidates = vec![
+                adapter("AMD Radeon(TM) Graphics", Some(1)),
+                adapter("NVIDIA GeForce RTX 4060 Laptop GPU", Some(8)),
+            ];
+            let chosen = choose_adapter(&candidates).expect("an adapter");
+            assert_eq!(chosen.0, "NVIDIA GeForce RTX 4060 Laptop GPU");
+        }
+
+        #[test]
+        fn discrete_amd_card_still_wins_over_integrated_radeon() {
+            let candidates = vec![
+                adapter("AMD Radeon(TM) Graphics", Some(1)),
+                adapter("AMD Radeon RX 7800 XT", Some(16)),
+            ];
+            let chosen = choose_adapter(&candidates).expect("an adapter");
+            assert_eq!(chosen.0, "AMD Radeon RX 7800 XT");
+        }
+
+        #[test]
+        fn basic_microsoft_display_is_ignored_when_a_gpu_exists() {
+            let candidates = vec![
+                adapter("Microsoft Basic Display Adapter", None),
+                adapter("NVIDIA GeForce GTX 1660", Some(6)),
+            ];
+            let chosen = choose_adapter(&candidates).expect("an adapter");
+            assert_eq!(chosen.0, "NVIDIA GeForce GTX 1660");
         }
 
         #[test]

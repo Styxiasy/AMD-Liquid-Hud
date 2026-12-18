@@ -2,13 +2,21 @@
 
 A fast, quiet performance layer for Windows. It shows what your GPU and CPU are doing in a glass control center and in a slim strip that sits over your game.
 
-Version 4.1 builds on the 4.0 rebuild with a keyboard- and screen-reader-friendly control center, a first-run guide, a button-driven update check, diagnostics you can copy, settings export and import, and an English/Arabic language switch. It keeps the proven Windows sensor backend (PDH performance counters, ADLX, PawnIO CPU temperature and an ETW frame counter) and adds no services or drivers.
+Version 4.2 adds NVIDIA support. The app now reads GPU temperature, power, fan RPM and clocks from NVIDIA cards through NVML, the library that comes with the NVIDIA driver, while AMD cards keep using ADLX. The Windows sensor backend (PDH performance counters, ADLX, NVML, PawnIO CPU temperature and an ETW frame counter) adds no services or drivers.
 
 <p align="center">
   <img src="docs/new-dashboard.png" width="900" alt="The Liquid HUD dashboard: live FPS, GPU temperature, GPU power, six telemetry tiles, overlay preview, quick layouts and hardware summary">
 </p>
 
-## What is new in 4.1
+## What is new in 4.2
+
+- **NVIDIA support.** NVIDIA cards now report GPU temperature, board power, fan RPM and GPU/VRAM clocks through NVML. The app loads `nvml.dll` at run time from the driver folder. No new service, driver or injection is added.
+- **Hybrid laptops.** The app chooses the graphics card with the most dedicated memory, so an NVIDIA card is reported instead of AMD integrated graphics.
+- **Fallback readings.** On NVIDIA cards, GPU load, memory use and total VRAM fall back to NVML when the Windows counters are silent.
+- **Diagnostics.** Copy diagnostics now lists NVML status next to ADLX, and `nvml.log` joins the log sizes.
+- **Known limit.** NVML has no hotspot sensor, so Hotspot shows `--` on NVIDIA cards. Hotspot still comes from ADLX on AMD cards.
+
+## What was new in 4.1
 
 - **Keyboard and screen reader support.** Tabs move with the arrow keys, Home and End. Every control shows a clear focus ring. Metric toggles are switches with proper roles and labels; sliders announce their value and colour fields have names.
 - **First-run guide.** A short welcome card explains `F9`, `Ctrl + Alt + H` and the demo readings. You can reopen it from System.
@@ -67,7 +75,7 @@ web/app.js                     runtime: one polling loop, cached DOM, Tauri brid
 web/tests/hud_logic.test.js    26 pure logic tests (npm test)
 scripts/smoke-test.js          headless browser smoke test (npm run test:smoke)
 web/fonts.css, web/fonts/      bundled Inter and Space Grotesk, offline
-src-tauri/src/                 Rust desktop backend (sensor layer and windows)
+src-tauri/src/                 Rust desktop backend (PDH, ADLX, NVML, PawnIO, ETW, windows)
 src-tauri/capabilities/        window permissions
 docs/new-*.png                 screenshots of the 4.0 interface
 docs/overlay-hardware-qa.md    real-hardware overlay checklist (mixed DPI and multi-monitor)
@@ -90,9 +98,10 @@ docs/overlay-hardware-qa.md    real-hardware overlay checklist (mixed DPI and mu
 | Reading | Source |
 | --- | --- |
 | Game FPS, frame time | ETW frame events from the DXGI and D3D9 providers |
-| GPU load, GPU memory in use | Windows performance counters: `GPU Engine`, `GPU Adapter Memory` |
-| GPU memory total, GPU and CPU names | Display adapter and processor registry values |
-| GPU temperature, hotspot, power, fan, GPU and VRAM clocks | ADLX, loaded at run time from System32 |
+| GPU load, GPU memory in use | Windows performance counters: `GPU Engine`, `GPU Adapter Memory`; NVML fallback on NVIDIA cards |
+| GPU memory total, GPU and CPU names | Display adapter and processor registry values; NVML fallback on NVIDIA cards |
+| GPU temperature, power, fan RPM, GPU and VRAM clocks | ADLX on AMD cards, NVML on NVIDIA cards, loaded at run time from the driver folders |
+| Hotspot | ADLX on AMD cards; not offered by NVML, so `--` on NVIDIA cards |
 | CPU load, CPU clock | `GetSystemTimes` and the processor performance counter |
 | System memory | `GlobalMemoryStatusEx` |
 | CPU temperature | Ryzen Tctl through PawnIO, if you install it |
@@ -107,7 +116,7 @@ Two definitions:
 ## Requirements
 
 - **Windows 10 or 11, 64-bit**, with the WebView2 runtime (included with Windows 11 and current Windows 10).
-- **AMD GPU with a current Adrenalin driver** for the six ADLX readings. Other cards show dashes and everything else works.
+- **AMD GPU with a current Adrenalin driver** for the ADLX readings, or **NVIDIA GPU with a current NVIDIA driver** for the NVML readings. Other cards show dashes for vendor-only readings and everything else works. On a hybrid laptop, the graphics card with the most dedicated memory is used.
 - **Optional:** PawnIO and administrator rights for CPU temperature.
 - **Optional:** Performance Log Users group or elevation for the FPS counter.
 
@@ -135,15 +144,16 @@ The GitHub Actions workflow in `.github/workflows/` builds and tests on `windows
 ## Security
 
 - **No injection.** The app does not read or write another process, hook APIs, inject a DLL or bundle a driver.
-- **System folder only.** ADLX is loaded from the Windows system folder, never from the app folder.
+- **Driver folder only.** ADLX is loaded from the Windows system folder. NVML is loaded from the Windows system folder or the NVIDIA driver's NVSMI folder. Neither is ever loaded from the app folder.
 - **Installed copy for startup.** The logon task is only offered for the per-machine install under Program Files. Portable copies are refused.
 - **Task from memory.** The logon task definition is handed to the Task Scheduler as text; it is never written to a temp file.
 - **No background network, no telemetry, no auto-update.** The only network request is the update check you press in System, to `api.github.com`. Fonts are bundled and the release is installed by hand.
 - **User data is kept.** The uninstaller removes the program, shortcuts, task and app entry, and asks before deleting settings and logs.
 
-Logs, when needed, live in `%LOCALAPPDATA%\AMDLiquidHUD\`: `adlx.log`, `cputemp.log`, and `logs\readings-<date>.csv` when CSV logging is on. The "Copy diagnostics" button reports their sizes without including their contents.
+Logs, when needed, live in `%LOCALAPPDATA%\AMDLiquidHUD\`: `adlx.log`, `nvml.log`, `cputemp.log`, and `logs\readings-<date>.csv` when CSV logging is on. The "Copy diagnostics" button reports their sizes without including their contents.
 
 ## Known limits
 
+- NVML does not expose a hotspot sensor, so Hotspot stays at `--` on NVIDIA cards. Fan RPM also depends on the driver exposing the NVML fan RPM call.
 - Overlay placement at mixed DPI and across monitors has not been checked on real Windows hardware in this repository. Use [docs/overlay-hardware-qa.md](docs/overlay-hardware-qa.md) before a release that changes placement.
 - The installer and uninstaller text is English only, and the uninstaller has not been checked at 125% or 150% scaling.
