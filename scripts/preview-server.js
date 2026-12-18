@@ -49,5 +49,5 @@ const server = http.createServer(function (request, response) {
 });
 
 server.listen(port, "0.0.0.0", function () {
-  console.log("AMD Liquid HUD preview: http://localhost:" + port);
+  console.log("Liquid HUD preview: http://localhost:" + port);
 });

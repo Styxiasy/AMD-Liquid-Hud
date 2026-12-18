@@ -19,14 +19,14 @@
 // as the user could replace the exe and be started elevated at the next sign-in.
 // Do not move the install back without taking the elevated task away.
 
-pub const TASK_NAME: &str = "AMD Liquid HUD";
+pub const TASK_NAME: &str = "Liquid HUD";
 const AUTOSTART_FLAG: &str = "--autostart";
 const REGISTER_FLAG: &str = "--register-autostart";
 
 const NOT_INSTALLED: &str = "Start with Windows needs the installed copy. This one \
 is running from a folder any program running as you can write to, and a task that \
 starts it at sign-in with administrator rights would run whatever is in that folder. \
-Install AMD Liquid HUD with the installer to use this.";
+Install Liquid HUD with the installer to use this.";
 
 /// Refuses to register the logon task for a copy that lives where an ordinary
 /// program can write.
@@ -135,7 +135,7 @@ pub fn handle_command_line() -> bool {
         {
             let message = match register() {
                 Ok(()) => format!(
-                    "AMD Liquid HUD will now start with Windows, elevated, with no prompt.\n\n\
+                    "Liquid HUD will now start with Windows, elevated, with no prompt.\n\n\
                      To undo this, run:\nschtasks /Delete /TN \"{}\" /F",
                     TASK_NAME
                 ),
@@ -144,7 +144,7 @@ pub fn handle_command_line() -> bool {
                     error
                 ),
             };
-            platform::message(&message, "AMD Liquid HUD");
+            platform::message(&message, "Liquid HUD");
         }
         return true;
     }
@@ -153,10 +153,10 @@ pub fn handle_command_line() -> bool {
         #[cfg(target_os = "windows")]
         {
             let message = match remove() {
-                Ok(()) => "AMD Liquid HUD no longer starts with Windows.".to_string(),
+                Ok(()) => "Liquid HUD no longer starts with Windows.".to_string(),
                 Err(error) => format!("Could not remove the startup task.\n\n{}", error),
             };
-            platform::message(&message, "AMD Liquid HUD");
+            platform::message(&message, "Liquid HUD");
         }
         return true;
     }
@@ -166,21 +166,21 @@ pub fn handle_command_line() -> bool {
         {
             if is_registered() {
                 platform::message(
-                    "AMD Liquid HUD already starts with Windows.",
-                    "AMD Liquid HUD",
+                    "Liquid HUD already starts with Windows.",
+                    "Liquid HUD",
                 );
             } else if register().is_err() {
                 // Not elevated: hand the same work to an elevated copy of us.
                 if !platform::relaunch_elevated(REGISTER_FLAG) {
                     platform::message(
                         "Could not ask Windows for permission to create the startup task.",
-                        "AMD Liquid HUD",
+                        "Liquid HUD",
                     );
                 }
             } else {
                 platform::message(
-                    "AMD Liquid HUD will now start with Windows, elevated, with no prompt.",
-                    "AMD Liquid HUD",
+                    "Liquid HUD will now start with Windows, elevated, with no prompt.",
+                    "Liquid HUD",
                 );
             }
         }
@@ -198,14 +198,14 @@ pub fn offer_once(started_by_task: bool) {
             return;
         }
         let accepted = platform::ask(
-            "Start AMD Liquid HUD automatically when you sign in?\n\n\
+            "Start Liquid HUD automatically when you sign in?\n\n\
              The FPS counter needs permission to trace frames, which Windows only \
              gives to administrators. Starting the app from a startup task gives it \
              that permission without a prompt at every boot. Windows will ask for \
              approval once, now.\n\n\
              تشغيل البرنامج تلقائياً عند تسجيل الدخول مع صلاحيات المدير؟ ستظهر \
              نافذة الموافقة مرة واحدة فقط، ولن تظهر عند كل تشغيل.",
-            "AMD Liquid HUD",
+            "Liquid HUD",
         );
         if accepted {
             if register().is_err() {
@@ -265,7 +265,7 @@ fn task_xml(user: &str, exe: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Starts AMD Liquid HUD at sign-in with the privileges the frame counter needs.</Description>
+    <Description>Starts Liquid HUD at sign-in with the privileges the frame counter needs.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -515,7 +515,7 @@ mod tests {
 
     #[test]
     fn the_task_runs_elevated_at_logon_with_no_time_limit() {
-        let xml = task_xml("PC\\mohammed", r"C:\Program Files\AMD Liquid HUD\amd-liquid-hud.exe");
+        let xml = task_xml("PC\\mohammed", r"C:\Program Files\Liquid HUD\liquid-hud.exe");
         assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
         assert!(xml.contains("<LogonTrigger>"));
         assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
@@ -537,7 +537,7 @@ mod tests {
         // because that is what schtasks reads. It now goes to the Task
         // Scheduler as a string, where a byte order mark would be a character
         // in the definition rather than a file marker.
-        let xml = task_xml("PC\\user", r"C:\Program Files\AMD Liquid HUD\amd-liquid-hud.exe");
+        let xml = task_xml("PC\\user", r"C:\Program Files\Liquid HUD\liquid-hud.exe");
         assert!(xml.starts_with("<?xml"));
         assert!(!xml.contains('\u{feff}'));
     }

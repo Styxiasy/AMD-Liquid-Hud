@@ -89,7 +89,7 @@ pub fn build_main(app: &AppHandle, init_script: String) -> tauri::Result<Webview
         MAIN,
         WebviewUrl::App("index.html".into()),
     )
-    .title("AMD Liquid HUD")
+    .title("Liquid HUD")
     .inner_size(480.0, 359.0)
     .decorations(false)
     .transparent(false)
@@ -110,7 +110,7 @@ pub fn build_overlay(app: &AppHandle, init_script: String) -> tauri::Result<Webv
         OVERLAY,
         WebviewUrl::App("index.html".into()),
     )
-    .title("AMD Liquid HUD overlay")
+    .title("Liquid HUD overlay")
     .inner_size(260.0, 420.0)
     .decorations(false)
     .transparent(true)

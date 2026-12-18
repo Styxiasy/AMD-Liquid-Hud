@@ -1,13 +1,13 @@
 [package]
-name = "amd-liquid-hud"
-version = "4.2.0"
-description = "AMD Liquid HUD overlay with user-mode hardware readings"
+name = "liquid-hud"
+version = "4.3.0"
+description = "Liquid HUD overlay with user-mode hardware readings"
 authors = ["Mohammed Sabry"]
 edition = "2021"
 rust-version = "1.77"
 
 [lib]
-name = "amd_liquid_hud_lib"
+name = "liquid_hud_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

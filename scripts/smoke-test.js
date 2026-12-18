@@ -61,7 +61,7 @@ function check(condition, message) {
       const node = document.getElementById("heroFps");
       return node && node.textContent.trim() !== "--";
     }, null, { timeout: 8000 });
-    check((await page.title()) === "AMD Liquid HUD", "unexpected page title");
+    check((await page.title()) === "Liquid HUD", "unexpected page title");
 
     /* first-run guide opens, traps focus, closes and stays closed */
     await page.waitForSelector("#guideBackdrop:not([hidden])", { timeout: 4000 });

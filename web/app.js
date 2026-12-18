@@ -1,4 +1,4 @@
-/* AMD Liquid HUD · runtime
+/* Liquid HUD · runtime
    Vanilla JS, no framework. One polling loop, one animation frame per visual
    change, cached DOM references, and writes only when a value actually moves. */
 (function () {
@@ -6,11 +6,11 @@
 
   const H = window.HudLogic;
   if (!H) {
-    console.error("AMD Liquid HUD: hud_logic.js did not load.");
+    console.error("Liquid HUD: hud_logic.js did not load.");
     return;
   }
   const I18N = window.HudI18n || null;
-  const APP_VERSION = "4.2.0";
+  const APP_VERSION = "4.3.0";
   const RELEASES_URL = "https://github.com/Styxiasy/AMD-Liquid-HUD/releases";
 
   const $ = function (id) { return document.getElementById(id); };
@@ -1396,7 +1396,7 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "amd-liquid-hud-settings.json";
+      link.download = "liquid-hud-settings.json";
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1884,7 +1884,7 @@
         });
         refreshLook();
       } catch (error) {
-        console.warn("AMD Liquid HUD: ignored invalid overlay settings.", error);
+        console.warn("Liquid HUD: ignored invalid overlay settings.", error);
       }
     }).catch(function () {});
   }

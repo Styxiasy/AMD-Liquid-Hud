@@ -1,4 +1,4 @@
-// ETW frame timing for the AMD Liquid HUD.
+// ETW frame timing for Liquid HUD.
 //
 // FPS and frame time come from the same Event Tracing for Windows providers
 // Intel's PresentMon reads:

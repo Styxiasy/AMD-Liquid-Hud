@@ -1,4 +1,4 @@
-; Installer hooks for AMD Liquid HUD.
+; Installer hooks for Liquid HUD.
 ;
 ; The rule for this file: the installer and the uninstaller run as
 ; administrator, so they touch only what they own. That is the program folder in
@@ -34,7 +34,10 @@
 ; user's folder, and an old task would otherwise keep starting a program from
 ; the old folder at sign-in, elevated.
 
-!define HUD_TASK "AMD Liquid HUD"
+!define HUD_TASK "Liquid HUD"
+; The task name used before the rename. It is still deleted so an earlier copy
+; cannot keep starting an old program at sign-in, elevated.
+!define HUD_OLD_TASK "AMD Liquid HUD"
 
 !macro NSIS_HOOK_PREINSTALL
   ; Waited on, not fired and forgotten: the install goes on to replace the
@@ -42,11 +45,13 @@
   ; program is named by its full path in the system folder, never by bare name.
   DetailPrint "Removing the start-with-Windows task of any earlier build..."
   ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_TASK}" /F'
+  ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_OLD_TASK}" /F'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
   DetailPrint "Removing the start-with-Windows task..."
   ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_TASK}" /F'
+  ExecWait '"$SYSDIR\schtasks.exe" /Delete /TN "${HUD_OLD_TASK}" /F'
 
   ; The template deletes the app data folders under the user's profile with a
   ; recursive delete when the box is ticked, and it does so as administrator.

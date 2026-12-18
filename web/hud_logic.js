@@ -626,7 +626,7 @@
   function exportSettings(settings, now) {
     const stamp = typeof now === "string" && now ? now : new Date().toISOString();
     return JSON.stringify({
-      app: "AMD Liquid HUD",
+      app: "Liquid HUD",
       format: 1,
       exportedAt: stamp,
       settings: sanitizeSettings(settings)
@@ -649,7 +649,7 @@
   function buildDiagnostics(info) {
     const data = info && typeof info === "object" ? info : {};
     const lines = [];
-    lines.push("AMD Liquid HUD diagnostics");
+    lines.push("Liquid HUD diagnostics");
     lines.push("App version: " + (data.appVersion || "unknown"));
     lines.push("Platform: " + (data.platform || "unknown"));
     lines.push("Language: " + (data.language || "en"));

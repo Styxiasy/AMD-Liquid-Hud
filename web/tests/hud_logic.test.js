@@ -202,7 +202,7 @@ test("settings export and import round-trip through the repair step", () => {
   source.profiles = [{ id: "p1", name: "Test", exe: "test.exe", accent: "#112233", second: "#445566", skin: "carbon", preset: "minimal", corner: "bottom-left", chart: "bar" }];
   const text = H.exportSettings(source, "2026-12-18T00:00:00.000Z");
   const payload = JSON.parse(text);
-  assert.equal(payload.app, "AMD Liquid HUD");
+  assert.equal(payload.app, "Liquid HUD");
   assert.equal(payload.exportedAt, "2026-12-18T00:00:00.000Z");
   assert.equal(payload.settings.scale, 130);
   const imported = H.importSettings(text);

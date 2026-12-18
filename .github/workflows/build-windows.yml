@@ -133,7 +133,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $appName = 'AMD Liquid HUD'
+          $appName = 'Liquid HUD'
           $machineDir = Join-Path $env:ProgramFiles $appName
           $userDir = Join-Path $env:LOCALAPPDATA $appName
           $userKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
@@ -240,7 +240,7 @@ jobs:
           # folder itself rather than executing anything a user can replace.
           New-Item -ItemType Directory -Force -Path $userDir | Out-Null
           Copy-Item (Join-Path $env:SystemRoot 'System32\whoami.exe') (Join-Path $userDir 'uninstall.exe')
-          Set-Content -Path (Join-Path $userDir 'amd-liquid-hud.exe') -Value 'stale build'
+          Set-Content -Path (Join-Path $userDir 'liquid-hud.exe') -Value 'stale build'
           New-Item -Path $userKey -Force | Out-Null
           Set-ItemProperty -Path $userKey -Name 'DisplayName' -Value $appName
           Set-ItemProperty -Path $userKey -Name 'UninstallString' -Value ('"' + (Join-Path $userDir 'uninstall.exe') + '"')
@@ -249,8 +249,8 @@ jobs:
           Set-Content -Path $userDesktopLink -Value 'shortcut'
           New-Item -Path $userAppKey -Force | Out-Null
           New-Item -Path $userRun -Force | Out-Null
-          Set-ItemProperty -Path $userRun -Name $appName -Value (Join-Path $userDir 'amd-liquid-hud.exe')
-          schtasks /Create /TN $appName /TR "`"$(Join-Path $userDir 'amd-liquid-hud.exe')`" --autostart" /SC ONLOGON /RL HIGHEST /F | Out-Null
+          Set-ItemProperty -Path $userRun -Name $appName -Value (Join-Path $userDir 'liquid-hud.exe')
+          schtasks /Create /TN $appName /TR "`"$(Join-Path $userDir 'liquid-hud.exe')`" --autostart" /SC ONLOGON /RL HIGHEST /F | Out-Null
           # A directory junction inside the old folder, pointing at a folder that
           # holds a sentinel file. A recursive delete that follows it would
           # delete the sentinel, with the installer's administrator rights.
@@ -270,7 +270,7 @@ jobs:
           # Install this build over it.
           $installer = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
           Say "installer exit code: $($installer.ExitCode)"
-          if (-not (Wait-For { Test-Path (Join-Path $machineDir 'amd-liquid-hud.exe') } 180)) {
+          if (-not (Wait-For { Test-Path (Join-Path $machineDir 'liquid-hud.exe') } 180)) {
             Stop-Here "the install did not put the app in $machineDir"
           }
           Say "PASS installed into $machineDir"
@@ -279,7 +279,7 @@ jobs:
           # write to. Everything planted above must therefore still be exactly
           # as it was, and the old program must not have been run or replaced.
           $unTouched = (Test-Path (Join-Path $userDir 'uninstall.exe')) -and
-            (((Get-Content -Raw -Path (Join-Path $userDir 'amd-liquid-hud.exe')) -replace '\s+$','') -eq 'stale build')
+            (((Get-Content -Raw -Path (Join-Path $userDir 'liquid-hud.exe')) -replace '\s+$','') -eq 'stale build')
           if (-not $unTouched) { Stop-Here 'the install changed the old per-user folder' }
           $linkItem = Get-Item -Force (Join-Path $userDir 'nested' 'link') -ErrorAction SilentlyContinue
           if (-not $linkItem -or -not ($linkItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -326,7 +326,7 @@ jobs:
 
           # The task the app creates for itself, pointing at the installed exe,
           # and settings the app would have written.
-          $installed = Join-Path $machineDir 'amd-liquid-hud.exe'
+          $installed = Join-Path $machineDir 'liquid-hud.exe'
           schtasks /Create /TN $appName /TR "`"$installed`" --autostart" /SC ONLOGON /RL HIGHEST /F | Out-Null
           if (-not (Task-Exists)) { Stop-Here 'the stand-in logon task could not be created' }
           New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
@@ -395,7 +395,7 @@ jobs:
           Say 'second pass: a fresh install with no earlier copy'
           $fresh = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
           Say "fresh installer exit code: $($fresh.ExitCode)"
-          if (-not (Wait-For { Test-Path (Join-Path $machineDir 'amd-liquid-hud.exe') } 180)) {
+          if (-not (Wait-For { Test-Path (Join-Path $machineDir 'liquid-hud.exe') } 180)) {
             Stop-Here "the fresh install did not put the app in $machineDir"
           }
           Say 'PASS fresh install: the app is in Program Files'
@@ -452,7 +452,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $setup = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
-          $un = Join-Path $env:ProgramFiles 'AMD Liquid HUD\uninstall.exe'
+          $un = Join-Path $env:ProgramFiles 'Liquid HUD\uninstall.exe'
           Write-Host "uninstaller present: $(Test-Path $un)"
           Start-Process -FilePath $un
           $deadline = (Get-Date).AddSeconds(60)
@@ -529,9 +529,9 @@ jobs:
             fi
             echo "notes: $NOTES_FILE"
             # An array, quoted on use: the installer name contains spaces
-            # ("AMD Liquid HUD_2.0.0_x64-setup.exe") and word splitting on a
+            # ("Liquid HUD_2.0.0_x64-setup.exe") and word splitting on a
             # plain string cut it in half last time.
-            FILES=("src-tauri/target/release/amd-liquid-hud.exe")
+            FILES=("src-tauri/target/release/liquid-hud.exe")
             SETUP=$(ls src-tauri/target/release/bundle/nsis/*.exe 2>/dev/null | head -1)
             if [ -z "$SETUP" ]; then
               echo "no installer was produced"
@@ -594,7 +594,7 @@ jobs:
             else
               echo "creating release"
               gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
-                --title "AMD Liquid HUD $APP_VERSION" \
+                --title "Liquid HUD $APP_VERSION" \
                 --notes-file "$NOTES_FILE"
             fi
             echo "--- release state ---"
@@ -606,7 +606,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: amd-liquid-hud-windows
+          name: liquid-hud-windows
           if-no-files-found: warn
           path: |
             src-tauri/target/release/*.exe

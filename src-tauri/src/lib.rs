@@ -1,4 +1,4 @@
-// AMD Liquid HUD - Tauri 2 desktop shell.
+// Liquid HUD - Tauri 2 desktop shell.
 //
 // The front end is ../web/index.html, grown from the page the user sent. This
 // crate supplies what the page expects from a Tauri host: window controls,
@@ -560,7 +560,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("failed to build AMD Liquid HUD");
+        .expect("failed to build Liquid HUD");
 
     // Closing the window ends the app; the ETW session has to go with it or it
     // is left behind for the next launch to clean up.

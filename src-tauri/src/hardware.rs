@@ -1,4 +1,4 @@
-// User-mode hardware readings for the AMD Liquid HUD.
+// User-mode hardware readings for Liquid HUD.
 //
 // No driver, no kernel component, no vendor SDK (ADLX/ADL), no injection. This
 // only reads what Windows already publishes to ordinary desktop programs:

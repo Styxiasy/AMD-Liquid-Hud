@@ -1,14 +1,20 @@
-# AMD Liquid HUD
+# Liquid HUD
 
 A fast, quiet performance layer for Windows. It shows what your GPU and CPU are doing in a glass control center and in a slim strip that sits over your game.
 
-Version 4.2 adds NVIDIA support. The app now reads GPU temperature, power, fan RPM and clocks from NVIDIA cards through NVML, the library that comes with the NVIDIA driver, while AMD cards keep using ADLX. The Windows sensor backend (PDH performance counters, ADLX, NVML, PawnIO CPU temperature and an ETW frame counter) adds no services or drivers.
+Version 4.3 gives the app its new name, Liquid HUD. Version 4.2 added NVIDIA support: the app reads GPU temperature, power, fan RPM and clocks from NVIDIA cards through NVML, the library that comes with the NVIDIA driver, while AMD cards keep using ADLX. The Windows sensor backend (PDH performance counters, ADLX, NVML, PawnIO CPU temperature and an ETW frame counter) adds no services or drivers.
 
 <p align="center">
   <img src="docs/new-dashboard.png" width="900" alt="The Liquid HUD dashboard: live FPS, GPU temperature, GPU power, six telemetry tiles, overlay preview, quick layouts and hardware summary">
 </p>
 
-## What is new in 4.2
+## What is new in 4.3
+
+- **New name.** The app is now called Liquid HUD. The window title, installer, shortcuts and interface use the new name.
+- **Existing data stays.** Settings, profiles and logs are kept. The data folder, the bundle identifier and the GitHub address stay on the old internal names so an update keeps your data.
+- **Earlier copy.** A new install uses the `Liquid HUD` folder and Start menu entry. Remove the old AMD Liquid HUD app once from Apps and Features if you had it.
+
+## What was new in 4.2
 
 - **NVIDIA support.** NVIDIA cards now report GPU temperature, board power, fan RPM and GPU/VRAM clocks through NVML. The app loads `nvml.dll` at run time from the driver folder. No new service, driver or injection is added.
 - **Hybrid laptops.** The app chooses the graphics card with the most dedicated memory, so an NVIDIA card is reported instead of AMD integrated graphics.
@@ -136,8 +142,8 @@ On Linux or macOS, `npm test` and the smoke test after `npx playwright install c
 
 Outputs:
 
-- `src-tauri/target/release/amd-liquid-hud.exe`
-- `src-tauri/target/release/bundle/nsis/AMD Liquid HUD_<version>_x64-setup.exe`
+- `src-tauri/target/release/liquid-hud.exe`
+- `src-tauri/target/release/bundle/nsis/Liquid HUD_<version>_x64-setup.exe`
 
 The GitHub Actions workflow in `.github/workflows/` builds and tests on `windows-latest`, checks that the versions agree and runs the headless browser smoke test, proves the installer and uninstaller, and publishes the release. A push that changes `web/` without a version bump gets a warning in the run log.
 
@@ -150,7 +156,7 @@ The GitHub Actions workflow in `.github/workflows/` builds and tests on `windows
 - **No background network, no telemetry, no auto-update.** The only network request is the update check you press in System, to `api.github.com`. Fonts are bundled and the release is installed by hand.
 - **User data is kept.** The uninstaller removes the program, shortcuts, task and app entry, and asks before deleting settings and logs.
 
-Logs, when needed, live in `%LOCALAPPDATA%\AMDLiquidHUD\`: `adlx.log`, `nvml.log`, `cputemp.log`, and `logs\readings-<date>.csv` when CSV logging is on. The "Copy diagnostics" button reports their sizes without including their contents.
+Logs, when needed, live in `%LOCALAPPDATA%\AMDLiquidHUD\` (the folder keeps its old name so earlier logs stay with the app): `adlx.log`, `nvml.log`, `cputemp.log`, and `logs\readings-<date>.csv` when CSV logging is on. The "Copy diagnostics" button reports their sizes without including their contents.
 
 ## Known limits
 
